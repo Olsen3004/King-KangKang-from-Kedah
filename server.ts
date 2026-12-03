@@ -4,7 +4,8 @@ import crypto from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import { splitTtsLeadAndRest, trimPcmSilenceEdges } from './src/utils/ttsChunking';
 
 dotenv.config();
 
@@ -97,8 +98,11 @@ const TTS_UNARY_FALLBACK_MODELS = [
   'gemini-2.5-flash-preview-tts',
   'gemini-2.5-pro-preview-tts',
 ] as const;
+type UnaryFallbackModel = (typeof TTS_UNARY_FALLBACK_MODELS)[number];
 const modelCooldownUntil = new Map<string, number>();
 const inflightTtsJobs = new Map<string, Promise<Buffer | null>>();
+let preferredUnaryModel: UnaryFallbackModel | null = null;
+let chatCooldownUntil = 0;
 
 function ttsCacheKey(cleanText: string, language: 'en' | 'ms' = 'en'): string {
   // Preserve exact English hash format so existing .tts-cache files stay valid hits
@@ -195,17 +199,27 @@ function isModelAvailable(model: string): boolean {
   return false;
 }
 
-function markModelRateLimited(model: string, err?: unknown): void {
+function markModelRateLimited(model: string, err?: unknown, status?: number): void {
   const msg = String((err as { message?: string })?.message ?? '');
-  const isDailyExhausted = /PerDay|GenerateRequestsPerDay/i.test(msg);
-  const cooldownMs = isDailyExhausted ? 5 * 60_000 : 12_000;
+  const isDailyExhausted = /PerDay|GenerateRequestsPerDay|per_day/i.test(msg);
+  const cooldownMs =
+    status === 404 || status === 400 || isDailyExhausted
+      ? 60 * 60_000
+      : 15_000;
   modelCooldownUntil.set(model, Date.now() + cooldownMs);
+  if (preferredUnaryModel === model) {
+    preferredUnaryModel = null;
+  }
 }
 
 function getErrStatus(err: unknown): number {
   if (typeof (err as { status?: number })?.status === 'number') {
     return (err as { status: number }).status;
   }
+  const msg = String((err as { message?: string })?.message ?? '');
+  if (/"code"\s*:\s*429|\b429\b|RESOURCE_EXHAUSTED/i.test(msg)) return 429;
+  if (/"code"\s*:\s*503|\b503\b|UNAVAILABLE/i.test(msg)) return 503;
+  if (/"code"\s*:\s*404|\b404\b|NOT_FOUND/i.test(msg)) return 404;
   return 502;
 }
 
@@ -368,7 +382,9 @@ async function startServer() {
       } catch (err) {
         const status = getErrStatus(err);
         lastStatus = status;
-        if (status === 429) markModelRateLimited(model, err);
+        if (status === 429 || status === 404 || status === 400) {
+          markModelRateLimited(model, err, status);
+        }
         if (modelWroteChunk) {
           finishInflight(null);
           stopKeepalive();
@@ -381,67 +397,171 @@ async function startServer() {
       }
     }
 
-    // 2. Fallback to unary TTS models with Charon voice and stream PCM slices cleanly
-    const tryUnaryFallback = async (model: string): Promise<boolean> => {
-      try {
-        const response = await ttsAi.models.generateContent({
-          model,
-          contents: [
-            {
-              role: 'user',
-              parts: [{ text: `${ttsStyle}: ${cleanText}` }],
-            },
-          ],
-          config: {
-            responseModalities: ['AUDIO'],
-            speechConfig: {
-              voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: TTS_VOICE },
-              },
-            },
-          },
-        });
-
-        const base64Audio =
-          response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-        if (base64Audio) {
-          const pcm = stripWavHeader(Buffer.from(base64Audio, 'base64'));
-          void writeCachedPcm(cleanText, pcm, language);
-          finishInflight(pcm);
-          stopKeepalive();
-          const sliceSize = 16384;
-          for (let offset = 0; offset < pcm.length; offset += sliceSize) {
-            if (res.writableEnded || clientDisconnected) break;
-            const slice = pcm.subarray(offset, offset + sliceSize);
-            wroteAnyChunk = true;
-            res.write(`${JSON.stringify({ pcmBase64: slice.toString('base64') })}\n`);
-          }
-          if (!res.writableEnded) {
-            res.write(`${JSON.stringify({ done: true, totalBytes: pcm.length })}\n`);
-            res.end();
-          }
-          return true;
-        }
-      } catch (err) {
-        const status = getErrStatus(err);
-        lastStatus = status;
-        if (status === 429) markModelRateLimited(model, err);
+    // 2. Fallback to unary TTS models with parallel lead-sentence + remainder pipelining
+    const getOrderedUnaryModels = (): UnaryFallbackModel[] => {
+      const available: UnaryFallbackModel[] = TTS_UNARY_FALLBACK_MODELS.filter((m) =>
+        isModelAvailable(m),
+      );
+      if (preferredUnaryModel && available.includes(preferredUnaryModel)) {
+        return [
+          preferredUnaryModel,
+          ...available.filter((m) => m !== preferredUnaryModel),
+        ];
       }
-      return false;
+      return available;
     };
 
-    for (const fallbackModel of TTS_UNARY_FALLBACK_MODELS) {
-      if (!isModelAvailable(fallbackModel)) continue;
-      attemptedAnyModel = true;
-      if (await tryUnaryFallback(fallbackModel)) return;
+    const synthesizeUnarySegment = async (
+      segmentText: string,
+    ): Promise<{ pcm: Buffer; model: string } | null> => {
+      const candidates = getOrderedUnaryModels();
+      for (const model of candidates) {
+        if (clientDisconnected || !isModelAvailable(model)) continue;
+        attemptedAnyModel = true;
+        try {
+          const response = await ttsAi.models.generateContent({
+            model,
+            contents: [
+              {
+                role: 'user',
+                parts: [{ text: `${ttsStyle}: ${segmentText}` }],
+              },
+            ],
+            config: {
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName: TTS_VOICE },
+                },
+              },
+            },
+          });
+
+          const base64Audio =
+            response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+          if (base64Audio) {
+            preferredUnaryModel = model;
+            const pcm = stripWavHeader(Buffer.from(base64Audio, 'base64'));
+            return { pcm, model };
+          }
+        } catch (err) {
+          const status = getErrStatus(err);
+          lastStatus = status;
+          if (status === 429 || status === 404 || status === 400) {
+            markModelRateLimited(model, err, status);
+          }
+        }
+      }
+      return null;
+    };
+
+    const writePcmSlices = (pcm: Buffer) => {
+      const sliceSize = 16384;
+      for (let offset = 0; offset < pcm.length; offset += sliceSize) {
+        if (res.writableEnded || clientDisconnected) break;
+        const slice = pcm.subarray(offset, offset + sliceSize);
+        wroteAnyChunk = true;
+        res.write(`${JSON.stringify({ pcmBase64: slice.toString('base64') })}\n`);
+      }
+    };
+
+    const { lead, rest } = splitTtsLeadAndRest(cleanText);
+    const hasWorkingPreferred = Boolean(
+      preferredUnaryModel && isModelAvailable(preferredUnaryModel),
+    );
+
+    const leadPromise = synthesizeUnarySegment(lead);
+    // When a working unary model is already known, launch the remainder in parallel right away
+    let restPromise =
+      rest && hasWorkingPreferred ? synthesizeUnarySegment(rest) : null;
+
+    let leadResult = await leadPromise;
+
+    // If all models were cooling down from a transient RPM burst, pause briefly and retry once
+    if (!leadResult && !attemptedAnyModel && !clientDisconnected) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      if (!clientDisconnected) {
+        try {
+          const fallbackModel = TTS_UNARY_FALLBACK_MODELS[0];
+          const response = await ttsAi.models.generateContent({
+            model: fallbackModel,
+            contents: [{ role: 'user', parts: [{ text: `${ttsStyle}: ${lead}` }] }],
+            config: {
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName: TTS_VOICE },
+                },
+              },
+            },
+          });
+          const base64Audio =
+            response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+          if (base64Audio) {
+            preferredUnaryModel = fallbackModel;
+            leadResult = {
+              pcm: stripWavHeader(Buffer.from(base64Audio, 'base64')),
+              model: fallbackModel,
+            };
+          }
+        } catch (err) {
+          lastStatus = getErrStatus(err);
+        }
+      }
     }
 
-    // If all models were cooling down from a transient RPM burst, pause briefly and make one fresh fallback attempt
-    if (!attemptedAnyModel && !clientDisconnected) {
-      await new Promise((resolve) => setTimeout(resolve, 1800));
-      if (!clientDisconnected && (await tryUnaryFallback(TTS_UNARY_FALLBACK_MODELS[0]))) {
+    if (leadResult && !clientDisconnected) {
+      // On cold start, immediately launch remainder on the working model while streaming lead
+      if (rest && !restPromise) {
+        restPromise = synthesizeUnarySegment(rest);
+      }
+
+      const leadPcm = trimPcmSilenceEdges(leadResult.pcm, {
+        trimStart: true,
+        trimEnd: Boolean(rest),
+        keepLeadingMs: 12,
+        keepTrailingMs: 85,
+      });
+
+      stopKeepalive();
+      writePcmSlices(leadPcm);
+
+      if (!rest || !restPromise) {
+        void writeCachedPcm(cleanText, leadPcm, language);
+        finishInflight(leadPcm);
+        if (!res.writableEnded) {
+          res.write(`${JSON.stringify({ done: true, totalBytes: leadPcm.length })}\n`);
+          res.end();
+        }
         return;
       }
+
+      const restResult = await restPromise;
+      if (restResult && !clientDisconnected && !res.writableEnded) {
+        const restPcm = trimPcmSilenceEdges(restResult.pcm, {
+          trimStart: true,
+          trimEnd: true,
+          keepLeadingMs: 15,
+          keepTrailingMs: 60,
+        });
+        writePcmSlices(restPcm);
+        const fullPcm = Buffer.concat([leadPcm, restPcm]);
+        void writeCachedPcm(cleanText, fullPcm, language);
+        finishInflight(fullPcm);
+        if (!res.writableEnded) {
+          res.write(`${JSON.stringify({ done: true, totalBytes: fullPcm.length })}\n`);
+          res.end();
+        }
+        return;
+      }
+
+      // If lead streamed successfully but rest failed, end cleanly without poisoning cache
+      finishInflight(null);
+      if (!res.writableEnded) {
+        res.write(`${JSON.stringify({ done: true, totalBytes: leadPcm.length })}\n`);
+        res.end();
+      }
+      return;
     }
 
     finishInflight(null);
@@ -528,8 +648,8 @@ async function startServer() {
       return;
     }
 
-    // If no API key is configured, return the verified Expert System response cleanly
-    if (!aiClient) {
+    // If no API key is configured or chat model recently overloaded, return Expert System immediately
+    if (!aiClient || Date.now() < chatCooldownUntil) {
       res.json({ text: deterministicReply, engine: 'expert-system' });
       return;
     }
@@ -581,13 +701,19 @@ async function startServer() {
         .filter(Boolean)
         .join('\n\n');
 
-      const response = await aiClient.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-        config: {
-          systemInstruction,
-        },
-      });
+      const response = await Promise.race([
+        aiClient.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: prompt,
+          config: {
+            systemInstruction,
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          },
+        }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('CHAT_ENRICH_TIMEOUT')), 1700),
+        ),
+      ]);
 
       const generated = response.text?.trim();
       if (generated && generated.length > 20) {
@@ -596,7 +722,12 @@ async function startServer() {
       }
 
       res.json({ text: deterministicReply, engine: 'expert-system' });
-    } catch {
+    } catch (err) {
+      const status = getErrStatus(err);
+      const msg = String((err as { message?: string })?.message ?? '');
+      if (status === 503 || status === 429 || msg.includes('CHAT_ENRICH_TIMEOUT')) {
+        chatCooldownUntil = Date.now() + 30_000;
+      }
       // Graceful fallback to verified deterministic Expert System response
       res.json({ text: deterministicReply, engine: 'expert-system' });
     }

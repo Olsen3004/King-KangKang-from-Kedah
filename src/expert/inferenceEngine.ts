@@ -61,7 +61,7 @@ export function createInitialGreetingMessage(
   return {
     text: isMs
       ? `${timeGreeting}! Saya King KangKang, tukang wau diraja serta penjaga warisan Wau Kangkang tradisional dari Kedah. Di seluruh dataran padi utara kita, layang-layang berkaki terbuka ini mengalunkan irama busur buluh setiap kali angin menuai bertiup. Sebelum kita melangkah masuk ke bengkel, boleh saya ketahui nama anda supaya saya dapat menyapa anda dengan mesra?`
-      : `${timeGreeting}! I am King KangKang, master artisan and royal guardian of Kedah’s traditional Wau Kangkang. Across our northern paddy plains, this wide-legged kite sings with a bamboo busur bow whenever the harvest winds blow. Before we step into the workshop, may I know your name so I can address you properly?`,
+      : `${timeGreeting}! I am King KangKang, crowned Wau King and royal guardian of Kedah’s traditional Wau Kangkang. Across our northern paddy plains, this wide-legged kite sings with a bamboo busur bow whenever the harvest winds blow. Before we step into the workshop, may I know your name so I can address you properly?`,
     activeNodeIds: ['wau_kangkang', 'kedah_heritage', 'busur_bow'],
     activeEdgeIds: ['e1', 'e7'],
     ruleFired: 'RULE_INITIAL_TIME_GREETING',

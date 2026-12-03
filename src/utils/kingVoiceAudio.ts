@@ -257,20 +257,22 @@ class KingVoiceAudioEngine {
     }
 
     const ctx = this.ensureContext();
-    if (ctx && ctx.state === 'suspended') {
-      await Promise.race([
-        ctx.resume().catch(() => {}),
-        new Promise<void>((resolve) => window.setTimeout(resolve, 140)),
-      ]);
-      if (token !== this.playbackToken) return;
-    }
+    if (options?.autoplay) {
+      if (ctx && ctx.state === 'suspended') {
+        await Promise.race([
+          ctx.resume().catch(() => {}),
+          new Promise<void>((resolve) => window.setTimeout(resolve, 140)),
+        ]);
+        if (token !== this.playbackToken) return;
+      }
 
-    // If browser autoplay policy suspends AudioContext before the first user gesture,
-    // pre-warm the audio in cache and notify caller so it starts cleanly on first interaction.
-    if (options?.autoplay && (!ctx || ctx.state !== 'running')) {
-      void this.prefetch(rawText, language);
-      callbacks.onAutoplayBlocked?.();
-      return;
+      // If browser autoplay policy suspends AudioContext before the first user gesture,
+      // pre-warm the audio in cache and notify caller so it starts cleanly on first interaction.
+      if (!ctx || ctx.state !== 'running') {
+        void this.prefetch(rawText, language);
+        callbacks.onAutoplayBlocked?.();
+        return;
+      }
     }
 
     // Instant cached playback (<10ms) with exact PCM pause-aligned word timings
@@ -567,7 +569,7 @@ class KingVoiceAudioEngine {
             if (ctx.state === 'suspended') {
               void ctx.resume().catch(() => {});
             }
-            playbackOriginTime = ctx.currentTime + 0.055;
+            playbackOriginTime = ctx.currentTime + 0.02;
             nextPlayTime = playbackOriginTime;
             callbacks.onStart();
             emitWord(0);

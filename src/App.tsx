@@ -117,6 +117,7 @@ export default function App() {
       setVoiceUnavailable(false);
       if (!options?.autoplay) {
         clearPendingAutoplay();
+        kingVoiceAudio.unlock();
         setSpeakingMessageId(msg.id);
         setIsLoadingVoice(true);
         setSpeechLevel(0);
@@ -304,6 +305,7 @@ export default function App() {
   const handleSendMessage = useCallback(
     async (rawText: string) => {
       clearPendingAutoplay();
+      kingVoiceAudio.unlock();
       const now = new Date();
       const currentLang = chatLanguageRef.current;
 
@@ -367,7 +369,7 @@ export default function App() {
             .map((n) => `${n!.label} (${n!.malayTerm ?? ''}): ${n!.facts.join(' ')}`);
 
           const controller = new AbortController();
-          const timeoutId = setTimeout(() => controller.abort(), 5000);
+          const timeoutId = setTimeout(() => controller.abort(), 2100);
 
           const res = await fetch('/api/chat', {
             method: 'POST',

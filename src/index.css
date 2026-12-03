@@ -31,3 +31,61 @@
     scroll-behavior: auto !important;
   }
 }
+
+@keyframes kkk-float {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-2.5px) rotate(0.8deg);
+  }
+}
+
+@keyframes kkk-blink {
+  0%, 92%, 100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.08);
+  }
+}
+
+@keyframes kkk-wave-pulse {
+  0% {
+    opacity: 0.85;
+    transform: scale(0.94);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.16);
+  }
+}
+
+@keyframes kkk-eq-bar {
+  0%, 100% {
+    transform: scaleY(0.28);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.kkk-avatar-float {
+  animation: kkk-float 3.4s ease-in-out infinite;
+  transform-origin: center center;
+}
+
+.kkk-eye-blink {
+  animation: kkk-blink 4.2s ease-in-out infinite;
+  transform-origin: 60px 51px;
+}
+
+.kkk-busur-wave {
+  animation: kkk-wave-pulse 1.1s ease-out infinite;
+  transform-origin: 60px 38px;
+}
+
+.kkk-eq-bar {
+  animation: kkk-eq-bar 0.55s ease-in-out infinite;
+  transform-origin: bottom center;
+}

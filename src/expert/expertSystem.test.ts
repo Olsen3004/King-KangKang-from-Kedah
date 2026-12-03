@@ -24,7 +24,7 @@ test('createInitialGreetingMessage starts conversation first with time greeting'
   assert.ok(msg.activeNodeIds.includes('wau_kangkang'));
 });
 
-test('name extraction remembers user name and rejects non-name tokens', () => {
+test('name extraction remembers user name, strips filler words like "now", and rejects non-name tokens', () => {
   const intro = runExpertInference('My name is Aiman', null, true, new Date('2026-11-15T10:30:00'));
   assert.equal(intro.updatedUserName, 'Aiman');
   assert.ok(intro.replyText.includes('Aiman'));
@@ -35,6 +35,20 @@ test('name extraction remembers user name and rejects non-name tokens', () => {
 
   const rejectNonName = runExpertInference('yes', null, true);
   assert.equal(rejectNonName.updatedUserName, null);
+
+  const trailingNow = runExpertInference('My name is Ali now', 'Aiman', false);
+  assert.equal(trailingNow.updatedUserName, 'Ali');
+  assert.equal(trailingNow.ruleFired, 'RULE_NAME_REGISTRATION');
+
+  const multiWordNow = runExpertInference('Call me Siti Aminah now', 'Ali', false);
+  assert.equal(multiWordNow.updatedUserName, 'Siti Aminah');
+
+  const leadingNow = runExpertInference('I am now Farhan', 'Siti Aminah', false);
+  assert.equal(leadingNow.updatedUserName, 'Farhan');
+
+  const changeName = runExpertInference('Change my name to Daniel now', 'Farhan', false);
+  assert.equal(changeName.updatedUserName, 'Daniel');
+  assert.equal(changeName.ruleFired, 'RULE_NAME_REGISTRATION');
 });
 
 test('NLP handles spelling typos, grammar shorthands, and synonyms accurately', () => {
@@ -120,3 +134,95 @@ test('contextual follow-ups like "the former" and "the first one" resolve to the
   );
   assert.equal(dynamicFormer.analysis.detectedIntent, 'sobek_decoration');
 });
+
+test('unanswered questions about Wau Kangkang (like price, buying, or weight) fall back honestly instead of answering craftsmanship', () => {
+  const priceQuery = runExpertInference('how much is one Wau Kangkang', 'Aiman', false);
+  assert.equal(priceQuery.analysis.detectedIntent, 'off_topic');
+  assert.equal(priceQuery.ruleFired, 'EXCEPTION_OUT_OF_DOMAIN_GUARD');
+  assert.ok(priceQuery.replyText.includes('do not have an answer'));
+
+  const buyQuery = runExpertInference('Where can I buy a bamboo Wau Kangkang?', 'Aiman', false);
+  assert.equal(buyQuery.analysis.detectedIntent, 'off_topic');
+  assert.equal(buyQuery.ruleFired, 'EXCEPTION_OUT_OF_DOMAIN_GUARD');
+
+  const weightQuery = runExpertInference('How heavy is a Wau Kangkang?', 'Aiman', false);
+  assert.equal(weightQuery.analysis.detectedIntent, 'off_topic');
+  assert.equal(weightQuery.ruleFired, 'EXCEPTION_OUT_OF_DOMAIN_GUARD');
+
+  const weatherQuery = runExpertInference('What is the weather in Alor Setar today?', 'Aiman', false);
+  assert.equal(weatherQuery.analysis.detectedIntent, 'off_topic');
+  assert.equal(weatherQuery.ruleFired, 'EXCEPTION_OUT_OF_DOMAIN_GUARD');
+
+  // Supported questions still resolve to their proper intents
+  const overviewQuery = runExpertInference('What is Wau Kangkang?', 'Aiman', false);
+  assert.equal(overviewQuery.analysis.detectedIntent, 'origin_culture');
+
+  const craftQuery = runExpertInference('How do you make a Wau Kangkang?', 'Aiman', false);
+  assert.equal(craftQuery.analysis.detectedIntent, 'craft_bamboo');
+});
+
+test('Bahasa Melayu greetings, name handling, intents, follow-ups, and honest fallback work seamlessly', () => {
+  const pagi = new Date('2026-11-15T09:15:00');
+  const tengahHari = new Date('2026-11-15T12:45:00');
+  const petang = new Date('2026-11-15T16:30:00');
+  const malam = new Date('2026-11-15T20:15:00');
+
+  assert.equal(getTimeGreeting(pagi, 'ms'), 'Selamat pagi');
+  assert.equal(getTimeGreeting(tengahHari, 'ms'), 'Selamat tengah hari');
+  assert.equal(getTimeGreeting(petang, 'ms'), 'Selamat petang');
+  assert.equal(getTimeGreeting(malam, 'ms'), 'Selamat malam');
+
+  const openingMs = createInitialGreetingMessage(null, pagi, 'ms');
+  assert.ok(openingMs.text.startsWith('Selamat pagi!'));
+  assert.equal(openingMs.language, 'ms');
+
+  // Name intro & name change in Malay while ignoring temporal fillers
+  const malayIntro = runExpertInference('Nama saya Aiman sekarang', null, true, pagi, undefined, 'ms');
+  assert.equal(malayIntro.updatedUserName, 'Aiman');
+  assert.equal(malayIntro.language, 'ms');
+  assert.equal(malayIntro.ruleFired, 'RULE_NAME_REGISTRATION');
+  assert.ok(malayIntro.replyText.includes('bengkel diraja'));
+
+  const malayRename = runExpertInference('Tukar nama saya kepada Daniel sekarang', 'Aiman', false, pagi, undefined, 'ms');
+  assert.equal(malayRename.updatedUserName, 'Daniel');
+  assert.equal(malayRename.language, 'ms');
+
+  // Ensure "Saya nak tanya..." does NOT misidentify "Nak" as a name
+  const notAName = runExpertInference('Saya nak tanya asal usul Wau Kangkang di Kedah', 'Aiman', false);
+  assert.equal(notAName.updatedUserName, 'Aiman');
+  assert.equal(notAName.language, 'ms');
+  assert.equal(notAName.analysis.detectedIntent, 'origin_culture');
+  assert.ok(notAName.replyText.includes('Jelapang Padi'));
+
+  // Malay crafting & acoustics & flight troubleshooting
+  const bambooMs = runExpertInference('Macam mana nak buat rangka buluh dan merendam buluh duri?', 'Aiman', false);
+  assert.equal(bambooMs.language, 'ms');
+  assert.equal(bambooMs.analysis.detectedIntent, 'craft_bamboo');
+  assert.ok(bambooMs.replyText.includes('Buluh Duri'));
+
+  const busurMs = runExpertInference('Kenapa busur wau saya senyap dan tak berbunyi?', 'Aiman', false);
+  assert.equal(busurMs.language, 'ms');
+  assert.equal(busurMs.analysis.detectedIntent, 'flight_diagnosis');
+  assert.equal(busurMs.ruleFired, 'RULE_SILENT_BUSUR');
+  assert.ok(busurMs.replyText.includes('Busur Senyap'));
+
+  // Malay contextual follow-up
+  const formerMs = runExpertInference(
+    'yang pertama',
+    'Aiman',
+    false,
+    pagi,
+    { ruleFired: malayIntro.ruleFired, text: malayIntro.replyText },
+    'ms',
+  );
+  assert.equal(formerMs.language, 'ms');
+  assert.equal(formerMs.ruleFired, 'RULE_SEMANTIC_ORIGIN_AND_SILHOUETTE');
+
+  // Malay out-of-domain honest fallback
+  const priceMs = runExpertInference('Berapa harga satu Wau Kangkang?', 'Aiman', false);
+  assert.equal(priceMs.language, 'ms');
+  assert.equal(priceMs.analysis.detectedIntent, 'off_topic');
+  assert.equal(priceMs.ruleFired, 'EXCEPTION_OUT_OF_DOMAIN_GUARD');
+  assert.ok(priceMs.replyText.includes('tidak mempunyai jawapan'));
+});
+

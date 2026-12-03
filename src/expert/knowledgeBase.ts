@@ -19,10 +19,13 @@ export interface SemanticEdge {
 export interface DiagnosticRule {
   id: string;
   title: string;
+  malayTitle?: string;
   symptomKeywords: string[];
   conditionLabel: string;
   rootCause: string;
+  malayRootCause?: string;
   remedySteps: string[];
+  malayRemedySteps?: string[];
   relatedNodeIds: string[];
 }
 
@@ -345,72 +348,129 @@ export const DIAGNOSTIC_RULES: DiagnosticRule[] = [
   {
     id: 'RULE_SPIN_ASYMMETRY',
     title: 'Kite Spins or Pulls Hard to One Side',
-    symptomKeywords: ['spin', 'spins', 'spinning', 'tilt', 'tilts', 'lean', 'left', 'right', 'circle', 'roll', 'asymmetric', 'uneven'],
+    malayTitle: 'Wau Berpusing atau Berat Sebelah',
+    symptomKeywords: [
+      'spin', 'spins', 'spinning', 'tilt', 'tilts', 'lean', 'left', 'right', 'circle', 'roll', 'asymmetric', 'uneven',
+      'pusing', 'berpusing', 'senget', 'condong', 'kiri', 'kanan', 'berat sebelah', 'tidak seimbang', 'memusing',
+    ],
     conditionLabel: 'Lateral imbalance in wing flex, weight, or splayed leg symmetry',
     rootCause:
       'One upper wing ("sayap") or splayed lower leg ("kaki kangkang") is stiffer, heavier, or longer than its twin, causing uneven lift in the breeze.',
+    malayRootCause:
+      'Salah satu sayap atas atau kaki terkangkang di sebelah kiri atau kanan lebih keras, lebih berat, atau tidak sama panjang berbanding pasangannya sehingga daya angkat menjadi berat sebelah.',
     remedySteps: [
       'Hold the kite vertically by the spine tip and observe which side drops—that wing carries excess bamboo mass or paste.',
       'Flex both upper wings gently against the ground; if one curve is stiffer, lightly shave the inner belly of the stiffer bamboo rib with a pisau raut.',
       'Verify that the two splayed lower legs flare at identical angles from the central spine.',
       'As a field fix in the bendang, add a tiny counterweight paper patch or micro-tassel to the lighter wingtip.',
     ],
+    malayRemedySteps: [
+      'Pegang hujung kepala wau secara menegak dan perhatikan bahagian yang jatuh—sebelah itulah yang mempunyai lebihan jisim buluh atau gam.',
+      'Lenturkan kedua-dua sayap perlahan-lahan; jika sebelah terasa lebih keras, raut nipis bahagian dalam bilah buluh tersebut dengan pisau raut.',
+      'Pastikan kedua-dua kaki terkangkang terbuka pada sudut dan lengkungan yang betul-betul simetri dari tulang belakang.',
+      'Sebagai pelarasan pantas di bendang, tampal cebisan kecil kertas pemberat atau rambu halus pada hujung sayap yang lebih ringan.',
+    ],
     relatedNodeIds: ['sayap_frame', 'buluh_duri', 'kangkang_stance'],
   },
   {
     id: 'RULE_NOSE_DIVE',
     title: 'Kite Nose-Dives or Refuses to Climb',
-    symptomKeywords: ['dive', 'dives', 'diving', 'crash', 'drop', 'climb', 'heavy', 'nose', 'low', 'sink', 'pitch'],
+    malayTitle: 'Wau Menjunam atau Sukar Naik',
+    symptomKeywords: [
+      'dive', 'dives', 'diving', 'crash', 'drop', 'climb', 'heavy', 'nose', 'low', 'sink', 'pitch',
+      'junam', 'menjunam', 'jatuh', 'hempas', 'terhempas', 'susah naik', 'tak naik', 'tidak naik', 'rendah', 'tenggelam',
+    ],
     conditionLabel: 'Excessive forward angle of attack or front-heavy teraju rigging',
     rootCause:
       'The upper teraju bridle knot sits too far toward the head ("kepala"), or the kite lacks tail drag relative to wind speed.',
+    malayRootCause:
+      'Simpul tali teraju utama terikat terlalu hampir ke bahagian kepala wau sehingga sudut serang menjadi terlalu mendatar atau bahagian hadapan terlebih berat.',
     remedySteps: [
       'Shift the main flying-line tow knot slightly downward toward the waist ("pinggang") to raise the nose angle and capture more lift.',
       'Check if the busur bow at the neck is overly heavy for light wind; lighten the bow ends slightly if needed.',
       'Ensure the upper spine has gentle backward arch ("lentik") so incoming wind pockets cleanly across the chest.',
+    ],
+    malayRemedySteps: [
+      'Alihkan simpulan utama tali teraju sedikit ke bawah ke arah pinggang wau untuk meninggikan sudut dongakan dan menangkap lebih banyak angin.',
+      'Periksa sama ada busur di bahagian leher terlalu berat bagi angin perlahan; ringankan sedikit hujung busur jika perlu.',
+      'Pastikan tulang belakang atas mempunyai sedikit lentikan ke belakang supaya angin dapat menampung dada wau dengan baik.',
     ],
     relatedNodeIds: ['teraju_bridle', 'sayap_frame'],
   },
   {
     id: 'RULE_SILENT_BUSUR',
     title: 'Busur Humming Bow Produces Weak or No Sound',
-    symptomKeywords: ['silent', 'quiet', 'no sound', 'not humming', 'busur', 'hum', 'buzz', 'dengung', 'mute', 'noise'],
+    malayTitle: 'Busur Senyap atau Kurang Berdengung',
+    symptomKeywords: [
+      'silent', 'quiet', 'no sound', 'not humming', 'busur', 'hum', 'buzz', 'dengung', 'mute', 'noise',
+      'senyap', 'diam', 'tiada bunyi', 'tak berbunyi', 'tidak berbunyi', 'tak berdengung', 'bisu', 'perlahan bunyi',
+    ],
     conditionLabel: 'Insufficient daun ibus tension, twisted ribbon, or misaligned bow clearance',
     rootCause:
       'The vibrating daun ibus strip is either too slack, twisted unevenly, too thick along its center, or shielded from clean airflow behind the head.',
+    malayRootCause:
+      'Jalur daun ibus pada busur mungkin terlalu kendur, terpulas tidak rata, terlalu tebal di bahagian tengah, atau aliran anginnya terhalang oleh kertas sayap.',
     remedySteps: [
       'Inspect the daun ibus ribbon: it must sit flat against the wind with uniform, drum-tight tension between the two bamboo bow tips.',
       'Lightly scrape the middle third of the leaf strip to make it slightly thinner and suppler—this lowers oscillation threshold.',
       'Check bow clearance above the kite head so the upper wing paper does not dampen airflow across the ribbon.',
       'If using damp palm leaf in humid weather, sun-dry the busur briefly to restore crisp resonance.',
     ],
+    malayRemedySteps: [
+      'Periksa jalur daun ibus supaya terpasang rata menghadap angin dengan ketegangan yang sekata di antara kedua-dua hujung busur.',
+      'Kikis nipis bahagian tengah daun ibus dengan berhati-hati agar lebih lembut dan mudah bergetar dalam tiupan angin.',
+      'Pastikan jarak busur di belakang leher wau cukup lapang supaya kertas sayap atas tidak menghalang laluan angin.',
+      'Jika daun ibus lembap akibat cuaca berembun, jemur busur seketika di bawah matahari supaya dengungannya kembali nyaring.',
+    ],
     relatedNodeIds: ['busur_bow', 'wau_kangkang'],
   },
   {
     id: 'RULE_BAMBOO_CRACK_ROT',
     title: 'Bamboo Frame Snaps, Warps, or Attracts Beetles',
-    symptomKeywords: ['crack', 'cracks', 'snap', 'break', 'beetle', 'bubuk', 'rot', 'warp', 'brittle', 'dry', 'bend'],
+    malayTitle: 'Rangka Buluh Patah, Retak atau Dimakan Bubuk',
+    symptomKeywords: [
+      'crack', 'cracks', 'snap', 'break', 'beetle', 'bubuk', 'rot', 'warp', 'brittle', 'dry', 'bend',
+      'patah', 'retak', 'pecah', 'reput', 'lapuk', 'bengkok', 'rapuh', 'dimakan bubuk', 'kumbang',
+    ],
     conditionLabel: 'Improper bamboo selection or skipped pond-soaking curing stage',
     rootCause:
       'Young green bamboo or unsoaked culms retain natural starches that attract "bubuk" boring beetles and split unevenly when bent.',
+    malayRootCause:
+      'Buluh yang masih muda atau tidak melalui proses merendam mengekalkan kanji semula jadi yang mengundang serangga bubuk serta mudah merekah apabila dilentur.',
     remedySteps: [
       'Harvest mature, thick-walled Buluh Duri for the spine and Buluh Betong for curved wings.',
       'Submerge cut bamboo in muddy pond or river water ("merendam") for 7 to 14 days to leach out starches.',
       'Always bend bamboo over gentle ember warmth slowly rather than forcing cold dry fibers.',
+    ],
+    malayRemedySteps: [
+      'Pilih buluh yang cukup tua dan tebal—khususnya Buluh Duri untuk tulang belakang dan Buluh Betong untuk lengkungan sayap.',
+      'Rendam bilah buluh di dalam kolam berlumpur atau sungai selama 7 hingga 14 hari bagi melarutkan kanji dan mengelak serangan bubuk.',
+      'Layur dan lenturkan buluh perlahan-lahan di atas bara api yang sederhana, bukan memaksa buluh sejuk yang kering.',
     ],
     relatedNodeIds: ['buluh_duri', 'sayap_frame'],
   },
   {
     id: 'RULE_GUST_WOBBLE',
     title: 'Kite Wobbles Wildly in Strong Harvest Gusts',
-    symptomKeywords: ['wobble', 'wobbles', 'shake', 'gust', 'strong wind', 'unstable', 'flutter', 'oscillate', 'storm'],
+    malayTitle: 'Wau Bergoyang Kuat dalam Angin Kencang',
+    symptomKeywords: [
+      'wobble', 'wobbles', 'shake', 'gust', 'strong wind', 'unstable', 'flutter', 'oscillate', 'storm',
+      'goyang', 'bergoyang', 'oleng', 'terhoyong', 'angin kuat', 'angin kencang', 'ribut', 'tidak stabil', 'melayang',
+    ],
     conditionLabel: 'Excessive angle of attack or under-tensioned lower frame in high wind',
     rootCause:
       'In strong "Angin Timur" gusts, a rear-set teraju traps too much wind pressure, causing rapid side-to-side hunting.',
+    malayRootCause:
+      'Semasa tiupan Angin Timur yang kencang, tali teraju yang diikat terlalu ke bawah memerangkap tekanan angin berlebihan sehingga wau teroleng kiri dan kanan.',
     remedySteps: [
       'Move the teraju tow knot slightly upward toward the head so excess wind spills smoothly off the wings.',
       'Verify that the two splayed kangkang legs flex evenly under pressure—one overly soft leg flutters in gusts.',
       'Reinforce perimeter edges with a thin string border ("tali bingkai") inside the folded paper seam.',
+    ],
+    malayRemedySteps: [
+      'Naikkan sedikit simpulan tali teraju ke arah kepala wau supaya lebihan tekanan angin dapat terlepas dengan lancar dari permukaan sayap.',
+      'Pastikan kedua-dua kaki terkangkang melentur dengan keanjalan yang sama apabila ditekan—kaki yang terlalu lembik akan menggelepar.',
+      'Kukuhkan tepian rangka sayap dan kaki dengan tali bingkai halus di dalam lipatan kertas wau.',
     ],
     relatedNodeIds: ['teraju_bridle', 'kangkang_stance', 'harvest_culture'],
   },
@@ -418,21 +478,69 @@ export const DIAGNOSTIC_RULES: DiagnosticRule[] = [
 
 // Extensive domain synonym lexicon (> 20 synonym groups, well above the 6-synonym benchmark)
 export const SYNONYM_CLUSTERS: Record<string, string[]> = {
-  wau_kangkang: ['wau', 'kangkang', 'kite', 'kites', 'layang', 'terkangkang', 'kedah kite'],
-  origin: ['origin', 'origins', 'history', 'historical', 'heritage', 'roots', 'ancestry', 'background', 'story', 'started', 'came from', 'begin', 'began'],
-  kedah: ['kedah', 'northern', 'alor setar', 'jelapang padi', 'paddy', 'rice field', 'rice harvest', 'bendang', 'field', 'fields', 'village', 'kampung'],
-  culture: ['culture', 'cultural', 'significance', 'meaning', 'symbol', 'symbolic', 'symbolize', 'symbolizes', 'tradition', 'traditional', 'importance', 'value', 'purpose', 'why'],
-  harvest: ['harvest', 'menuai', 'season', 'musim', 'monsoon', 'angin timur', 'festival', 'celebration', 'celebrate', 'community', 'gotong', 'royong'],
-  name_meaning: ['name', 'called', 'named', 'mean', 'means', 'straddle', 'splayed', 'legs', 'wide-legged', 'stance', 'posture', 'etymology'],
-  bamboo: ['bamboo', 'buluh', 'duri', 'betong', 'minyak', 'wood', 'frame', 'skeleton', 'rangka', 'spine', 'tulang', 'rib', 'ribs'],
-  curing: ['cure', 'curing', 'soak', 'soaking', 'rendam', 'merendam', 'mud', 'beetle', 'bubuk', 'dry', 'smoke', 'prepare', 'treat'],
-  craft: ['make', 'making', 'build', 'building', 'craft', 'crafting', 'construct', 'technique', 'techniques', 'process', 'steps', 'how', 'tukang', 'artisan', 'whittle', 'shave', 'raut', 'pisau'],
-  busur: ['busur', 'hum', 'humming', 'buzz', 'buzzing', 'sound', 'music', 'sing', 'singing', 'dengung', 'bow', 'ibus', 'daun ibus', 'acoustic', 'vibration'],
-  sobek: ['sobek', 'ukir', 'carve', 'carving', 'cut', 'cutting', 'pattern', 'patterns', 'motif', 'motifs', 'decoration', 'decorate', 'design', 'art', 'floral', 'awan', 'bunga', 'paper', 'kertas', 'glue', 'paste', 'starch'],
-  teraju: ['teraju', 'bridle', 'string', 'line', 'fly', 'flying', 'flight', 'balance', 'imbangan', 'aerodynamics', 'wind', 'angle', 'launch'],
-  diagnose: ['problem', 'issue', 'broken', 'fix', 'repair', 'diagnose', 'troubleshoot', 'spin', 'spins', 'spinning', 'dive', 'dives', 'wobble', 'crash', 'silent', 'crack', 'wrong', 'help me'],
-  compare: ['compare', 'difference', 'different', 'versus', 'vs', 'bulan', 'wau bulan', 'seri bulan', 'jala budi', 'helang', 'kelantan', 'other'],
-  anatomy: ['anatomy', 'parts', 'part', 'structure', 'shape', 'silhouette', 'wings', 'sayap', 'waist', 'pinggang', 'head', 'kepala', 'tail', 'ekor', 'kaki'],
-  greeting: ['hello', 'hi', 'hey', 'greetings', 'good morning', 'good afternoon', 'good evening', 'salam', 'assalamualaikum'],
-  farewell: ['bye', 'goodbye', 'see you', 'thank you', 'thanks', 'terima kasih', 'quit', 'exit', 'done'],
+  wau_kangkang: ['wau', 'kangkang', 'kite', 'kites', 'layang', 'layang-layang', 'terkangkang', 'kedah kite'],
+  origin: [
+    'origin', 'origins', 'history', 'historical', 'heritage', 'roots', 'ancestry', 'background', 'story', 'started', 'came from', 'begin', 'began',
+    'asal', 'asal usul', 'sejarah', 'warisan', 'cerita', 'kisah', 'bermula', 'latar belakang', 'riwayat',
+  ],
+  kedah: [
+    'kedah', 'northern', 'alor setar', 'jelapang padi', 'paddy', 'rice field', 'rice harvest', 'bendang', 'field', 'fields', 'village', 'kampung',
+    'utara', 'sawah', 'sawah padi', 'padi', 'desa', 'perkampungan', 'kubang pasu', 'kota setar',
+  ],
+  culture: [
+    'culture', 'cultural', 'significance', 'meaning', 'symbol', 'symbolic', 'symbolize', 'symbolizes', 'tradition', 'traditional', 'importance', 'value', 'purpose',
+    'budaya', 'kebudayaan', 'kepentingan', 'simbol', 'lambang', 'melambangkan', 'tradisi', 'tradisional', 'nilai', 'tujuan', 'keunikan', 'adat',
+  ],
+  harvest: [
+    'harvest', 'menuai', 'season', 'musim', 'monsoon', 'angin timur', 'festival', 'celebration', 'celebrate', 'community', 'gotong', 'royong',
+    'tuai', 'musim menuai', 'perayaan', 'pesta', 'kenduri', 'masyarakat', 'penduduk', 'petani',
+  ],
+  name_meaning: [
+    'name', 'called', 'named', 'mean', 'means', 'straddle', 'splayed', 'legs', 'wide-legged', 'stance', 'posture', 'etymology',
+    'dinamakan', 'gelaran', 'maksud', 'erti', 'mengangkang', 'berkangkang', 'kaki', 'postur', 'kenapa dipanggil', 'asal nama',
+  ],
+  bamboo: [
+    'bamboo', 'buluh', 'duri', 'betong', 'minyak', 'wood', 'frame', 'skeleton', 'rangka', 'spine', 'tulang', 'rib', 'ribs',
+    'tulang belakang', 'bilah', 'batang', 'buluh duri', 'buluh betong', 'buluh minyak',
+  ],
+  curing: [
+    'cure', 'curing', 'soak', 'soaking', 'rendam', 'merendam', 'mud', 'beetle', 'bubuk', 'dry', 'smoke', 'prepare', 'treat',
+    'rawat', 'rawatan', 'lumpur', 'kolam', 'sungai', 'jemur', 'salai', 'serangga', 'kumbang', 'tahan lama',
+  ],
+  craft: [
+    'make', 'making', 'build', 'building', 'craft', 'crafting', 'construct', 'technique', 'techniques', 'process', 'steps', 'tukang', 'artisan', 'whittle', 'shave', 'raut', 'pisau',
+    'buat', 'membuat', 'bina', 'membina', 'hasilkan', 'menghasilkan', 'teknik', 'cara buat', 'proses', 'langkah', 'pertukangan', 'kraftangan', 'meraut', 'ikat', 'mengikat', 'benang',
+  ],
+  busur: [
+    'busur', 'hum', 'humming', 'buzz', 'buzzing', 'sound', 'music', 'sing', 'singing', 'dengung', 'bow', 'ibus', 'daun ibus', 'acoustic', 'vibration',
+    'bunyi', 'berbunyi', 'berdengung', 'nyanyi', 'menyanyi', 'irama', 'suara', 'muzik', 'getaran', 'bergetar', 'nada', 'berlagu',
+  ],
+  sobek: [
+    'sobek', 'ukir', 'carve', 'carving', 'cut', 'cutting', 'pattern', 'patterns', 'motif', 'motifs', 'decoration', 'decorate', 'design', 'art', 'floral', 'awan', 'bunga', 'paper', 'kertas', 'glue', 'paste', 'starch',
+    'corak', 'hiasan', 'menghias', 'seni', 'tampal', 'menampal', 'gam', 'tepung', 'tepung ubi', 'kanji', 'gunting', 'potong', 'memotong', 'ukiran', 'awan larat', 'pucuk rebung', 'bunga ketumbit',
+  ],
+  teraju: [
+    'teraju', 'bridle', 'string', 'line', 'fly', 'flying', 'flight', 'balance', 'imbangan', 'aerodynamics', 'wind', 'angle', 'launch',
+    'tali', 'terbang', 'menerbangkan', 'terbangan', 'seimbang', 'keseimbangan', 'sudut', 'lancar', 'meluncur', 'angin',
+  ],
+  diagnose: [
+    'problem', 'issue', 'broken', 'fix', 'repair', 'diagnose', 'troubleshoot', 'spin', 'spins', 'spinning', 'dive', 'dives', 'wobble', 'crash', 'silent', 'crack', 'wrong', 'help me',
+    'masalah', 'rosak', 'patah', 'baiki', 'membaiki', 'betulkan', 'membetulkan', 'pusing', 'berpusing', 'menjunam', 'jatuh', 'terhempas', 'senyap', 'tak berbunyi', 'tidak berbunyi', 'goyang', 'bergoyang', 'oleng',
+  ],
+  compare: [
+    'compare', 'difference', 'different', 'versus', 'vs', 'bulan', 'wau bulan', 'seri bulan', 'jala budi', 'helang', 'kelantan',
+    'banding', 'bandingkan', 'perbandingan', 'beza', 'berbeza', 'perbezaan', 'bezakan',
+  ],
+  anatomy: [
+    'anatomy', 'parts', 'part', 'structure', 'shape', 'silhouette', 'wings', 'sayap', 'waist', 'pinggang', 'head', 'kepala', 'tail', 'ekor', 'kaki',
+    'anatomi', 'bahagian', 'komponen', 'struktur', 'bentuk', 'rupa', 'leher', 'badan',
+  ],
+  greeting: [
+    'hello', 'hi', 'hey', 'greetings', 'good morning', 'good afternoon', 'good evening', 'salam', 'assalamualaikum',
+    'hai', 'helo', 'selamat pagi', 'selamat tengah hari', 'selamat petang', 'selamat malam', 'apa khabar',
+  ],
+  farewell: [
+    'bye', 'goodbye', 'see you', 'thank you', 'thanks', 'terima kasih', 'quit', 'exit', 'done',
+    'selamat tinggal', 'jumpa lagi', 'kasih', 'tamat', 'berhenti', 'keluar',
+  ],
 };

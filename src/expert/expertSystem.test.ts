@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getTimeGreeting, processQuery } from './nlpProcessor';
 import { createInitialGreetingMessage, runExpertInference } from './inferenceEngine';
+import { ANATOMY_PARTS, CRAFT_STAGES, DIAGNOSTIC_RULES } from './knowledgeBase';
 
 test('getTimeGreeting respects computer local hour boundaries', () => {
   const morning = new Date('2026-11-15T09:15:00');
@@ -224,5 +225,24 @@ test('Bahasa Melayu greetings, name handling, intents, follow-ups, and honest fa
   assert.equal(priceMs.analysis.detectedIntent, 'off_topic');
   assert.equal(priceMs.ruleFired, 'EXCEPTION_OUT_OF_DOMAIN_GUARD');
   assert.ok(priceMs.replyText.includes('tidak mempunyai jawapan'));
+});
+
+test('Knowledge Studio datasets provide complete Bahasa Melayu translations', () => {
+  for (const part of ANATOMY_PARTS) {
+    assert.ok(part.malayName.trim().length > 0);
+    assert.ok(part.malayRole.trim().length > 0);
+    assert.ok(part.malayMaterial.trim().length > 0);
+    assert.ok(part.malayCraftDetail.trim().length > 0);
+  }
+  for (const stage of CRAFT_STAGES) {
+    assert.ok(stage.malayTitle.trim().length > 0);
+    assert.ok(stage.malayDuration.trim().length > 0);
+    assert.ok(stage.malaySummary.trim().length > 0);
+  }
+  for (const rule of DIAGNOSTIC_RULES) {
+    assert.ok(rule.malayTitle && rule.malayTitle.trim().length > 0);
+    assert.ok(rule.malayRootCause && rule.malayRootCause.trim().length > 0);
+    assert.ok(rule.malayRemedySteps && rule.malayRemedySteps.length > 0);
+  }
 });
 

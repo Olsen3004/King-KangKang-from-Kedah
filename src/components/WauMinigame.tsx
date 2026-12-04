@@ -9,9 +9,12 @@ import {
 } from '../game/wauFlightRules';
 import { renderWauScene } from '../game/wauCanvasRenderer';
 import { wauAudio } from '../game/wauAudio';
+import { ChatLanguage } from '../types/chat';
 
 interface WauMinigameProps {
   autostart?: boolean;
+  language?: ChatLanguage;
+  onChangeLanguage?: (lang: ChatLanguage) => void;
   onExitToAtelier: () => void;
 }
 
@@ -40,7 +43,13 @@ function BambooSocketIcon({ state }: { state: 'full' | 'empty' }) {
   );
 }
 
-export function WauMinigame({ autostart = false, onExitToAtelier }: WauMinigameProps) {
+export function WauMinigame({
+  autostart = false,
+  language = 'en',
+  onChangeLanguage,
+  onExitToAtelier,
+}: WauMinigameProps) {
+  const isMs = language === 'ms';
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -326,7 +335,7 @@ export function WauMinigame({ autostart = false, onExitToAtelier }: WauMinigameP
         ref={canvasRef}
         tabIndex={0}
         data-testid="wau-game-canvas"
-        aria-label="Wau Kangkang Sky Flight Minigame Canvas"
+        aria-label={isMs ? 'Kanvas Permainan Penerbangan Wau Kangkang' : 'Wau Kangkang Sky Flight Minigame Canvas'}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
           handleCanvasPointer(e);
@@ -348,6 +357,43 @@ export function WauMinigame({ autostart = false, onExitToAtelier }: WauMinigameP
       {/* TITLE SCREEN OVERLAY (Calm Sky Left-Third Negative Space + Hovering Wau Right) */}
       {hud.phase === 'title' && (
         <div className="pointer-events-none fixed inset-0 flex flex-col justify-between p-6 sm:p-10 lg:p-14">
+          {onChangeLanguage && (
+            <div className="pointer-events-auto flex justify-end">
+              <div
+                role="group"
+                aria-label={isMs ? 'Bahasa permainan' : 'Game language'}
+                className="inline-flex rounded-lg border border-[#78350F]/30 bg-[#FAF7F0]/90 p-0.5 shadow-sm"
+              >
+                <button
+                  type="button"
+                  data-testid="minigame-lang-en"
+                  aria-pressed={language === 'en'}
+                  onClick={() => onChangeLanguage('en')}
+                  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
+                    language === 'en'
+                      ? 'bg-[#115E59] text-white shadow-sm'
+                      : 'text-[#57534E] hover:text-[#1C1917]'
+                  }`}
+                >
+                  EN
+                </button>
+                <button
+                  type="button"
+                  data-testid="minigame-lang-ms"
+                  aria-pressed={language === 'ms'}
+                  onClick={() => onChangeLanguage('ms')}
+                  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
+                    language === 'ms'
+                      ? 'bg-[#115E59] text-white shadow-sm'
+                      : 'text-[#57534E] hover:text-[#1C1917]'
+                  }`}
+                >
+                  BM
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="pointer-events-auto max-w-md space-y-6 pt-4 sm:pt-10">
             {/* Bespoke Inline SVG Title Emblem */}
             <svg viewBox="0 0 380 120" className="h-auto w-full max-w-[360px]" role="img" aria-label="Angin Timur Wau Kangkang">
@@ -372,19 +418,29 @@ export function WauMinigame({ autostart = false, onExitToAtelier }: WauMinigameP
                 x="14"
                 y="92"
                 fontFamily="Plus Jakarta Sans, sans-serif"
-                fontSize="16"
+                fontSize={isMs ? '14' : '16'}
                 fontWeight="700"
-                letterSpacing="1.5"
+                letterSpacing="1.3"
                 fill="#115E59"
               >
-                WAU KANGKANG SKY FLIGHT
+                {isMs ? 'PENERBANGAN LANGIT WAU KANGKANG' : 'WAU KANGKANG SKY FLIGHT'}
               </text>
             </svg>
 
             <p className="text-sm leading-relaxed text-[#292524]">
-              Ride the post-harvest east monsoon winds across Kedah’s golden paddy fields. Gather
-              rice sheaves, pulse your singing <em>busur</em> bow, and clear 1,500 meters without
-              snapping your bamboo frame.
+              {isMs ? (
+                <>
+                  Tunggang angin monsun timur selepas musim menuai di atas sawah padi Kedah yang
+                  keemasan. Kumpul tangkai padi, alunkan nadi <em>busur</em> anda, dan lepasi 1,500
+                  meter tanpa mematahkan rangka buluh.
+                </>
+              ) : (
+                <>
+                  Ride the post-harvest east monsoon winds across Kedah’s golden paddy fields. Gather
+                  rice sheaves, pulse your singing <em>busur</em> bow, and clear 1,500 meters without
+                  snapping your bamboo frame.
+                </>
+              )}
             </p>
 
             <div className="flex flex-wrap items-center gap-3">
@@ -394,21 +450,24 @@ export function WauMinigame({ autostart = false, onExitToAtelier }: WauMinigameP
                 onClick={handleStartOrRestart}
                 className="rounded-lg bg-[#115E59] px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#0F4C48] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#115E59]"
               >
-                Launch Wau
+                {isMs ? 'Lancarkan Wau' : 'Launch Wau'}
               </button>
               <button
                 type="button"
                 onClick={onExitToAtelier}
                 className="rounded-lg border border-[#78350F]/40 bg-[#FAF7F0] px-5 py-3 text-sm font-semibold text-[#1C1917] transition-colors hover:border-[#115E59] hover:text-[#115E59] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#115E59]"
               >
-                Back to Atelier
+                {isMs ? 'Kembali ke Bengkel' : 'Back to Atelier'}
               </button>
             </div>
 
             <div className="inline-block rounded-lg border border-[#78350F]/25 bg-[#FAF7F0]/90 px-3.5 py-2 text-xs font-medium tracking-wide text-[#292524] shadow-sm">
-              W / ↑ Climb · S / ↓ Dive · Space Busur Pulse · P Pause · Drag to Steer
+              {isMs
+                ? 'W / ↑ Naik · S / ↓ Turun · Space Nadi Busur · P Jeda · Seret untuk Kemudi'
+                : 'W / ↑ Climb · S / ↓ Dive · Space Busur Pulse · P Pause · Drag to Steer'}
             </div>
           </div>
+          <div aria-hidden="true" />
         </div>
       )}
 
@@ -420,9 +479,16 @@ export function WauMinigame({ autostart = false, onExitToAtelier }: WauMinigameP
             <div className="order-1 flex flex-col gap-1.5 rounded-xl border border-[#78350F]/30 bg-[#FAF7F0]/90 px-2.5 py-2 shadow-sm sm:gap-2 sm:px-3.5 sm:py-2.5">
               <div className="flex items-center gap-1.5 sm:gap-2">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-[#57534E] sm:text-[11px]">
-                  Frame
+                  {isMs ? 'Rangka' : 'Frame'}
                 </span>
-                <div className="flex items-center gap-0.5 sm:gap-1" aria-label={`Bamboo integrity ${hud.integrity} of ${hud.maxIntegrity}`}>
+                <div
+                  className="flex items-center gap-0.5 sm:gap-1"
+                  aria-label={
+                    isMs
+                      ? `Ketahanan buluh ${hud.integrity} daripada ${hud.maxIntegrity}`
+                      : `Bamboo integrity ${hud.integrity} of ${hud.maxIntegrity}`
+                  }
+                >
                   {Array.from({ length: hud.maxIntegrity }).map((_, idx) => (
                     <BambooSocketIcon
                       key={idx}
@@ -454,7 +520,7 @@ export function WauMinigame({ autostart = false, onExitToAtelier }: WauMinigameP
             <div className="order-3 mx-auto flex w-full items-center justify-between gap-3 rounded-xl border border-[#78350F]/30 bg-[#FAF7F0]/90 px-3 py-1.5 shadow-sm sm:order-2 sm:mx-0 sm:w-auto sm:justify-start sm:gap-5 sm:px-4 sm:py-2">
               <div className="min-w-0">
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-[#57534E] whitespace-nowrap">
-                  {hud.phaseLabel}
+                  {isMs ? hud.phaseLabelMs : hud.phaseLabel}
                 </div>
                 <div className="font-mono text-sm font-bold tabular-nums text-[#1C1917] whitespace-nowrap sm:text-lg">
                   {hud.distance} / {hud.targetDistance} m
@@ -469,7 +535,7 @@ export function WauMinigame({ autostart = false, onExitToAtelier }: WauMinigameP
 
               <div className="border-l border-[#E2D9C8] pl-3 sm:pl-4">
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-[#57534E] whitespace-nowrap">
-                  Score · {hud.streak}x
+                  {isMs ? 'Skor' : 'Score'} · {hud.streak}x
                 </div>
                 <div
                   data-testid="game-score"
@@ -485,7 +551,15 @@ export function WauMinigame({ autostart = false, onExitToAtelier }: WauMinigameP
               <button
                 type="button"
                 tabIndex={-1}
-                aria-label={muted ? 'Unmute audio (M)' : 'Mute audio (M)'}
+                aria-label={
+                  isMs
+                    ? muted
+                      ? 'Nyahsenyap audio (M)'
+                      : 'Senyapkan audio (M)'
+                    : muted
+                      ? 'Unmute audio (M)'
+                      : 'Mute audio (M)'
+                }
                 onClick={(e) => {
                   e.currentTarget.blur();
                   handleToggleMute();
@@ -505,7 +579,7 @@ export function WauMinigame({ autostart = false, onExitToAtelier }: WauMinigameP
               <button
                 type="button"
                 tabIndex={-1}
-                aria-label="Pause game (P)"
+                aria-label={isMs ? 'Jedakan permainan (P)' : 'Pause game (P)'}
                 onClick={(e) => {
                   e.currentTarget.blur();
                   handleTogglePause();
@@ -521,7 +595,7 @@ export function WauMinigame({ autostart = false, onExitToAtelier }: WauMinigameP
               <button
                 type="button"
                 tabIndex={-1}
-                aria-label="Restart flight (R)"
+                aria-label={isMs ? 'Mula semula penerbangan (R)' : 'Restart flight (R)'}
                 onClick={(e) => {
                   e.currentTarget.blur();
                   handleStartOrRestart();
@@ -547,7 +621,13 @@ export function WauMinigame({ autostart = false, onExitToAtelier }: WauMinigameP
                 disabled={!busurReady}
                 className="rounded-full bg-[#B45309] px-5 py-3 text-xs font-bold text-white shadow-md disabled:opacity-50"
               >
-                {busurReady ? 'Pulse Busur' : `Wait ${hud.busurCooldown}s`}
+                {busurReady
+                  ? isMs
+                    ? 'Nadi Busur'
+                    : 'Pulse Busur'
+                  : isMs
+                    ? `Tunggu ${hud.busurCooldown}s`
+                    : `Wait ${hud.busurCooldown}s`}
               </button>
             </div>
           )}
@@ -558,38 +638,78 @@ export function WauMinigame({ autostart = false, onExitToAtelier }: WauMinigameP
       {hud.phase === 'paused' && (
         <div className="fixed inset-0 z-10 flex items-center justify-center bg-[#1C1917]/55 p-4">
           <div className="w-full max-w-sm rounded-2xl border border-[#D6CEBE] bg-[#FAF7F0] p-6 text-center shadow-xl">
-            <h2 className="font-display text-2xl font-semibold text-[#1C1917]">Flight Paused</h2>
+            <h2 className="font-display text-2xl font-semibold text-[#1C1917]">
+              {isMs ? 'Penerbangan Dijeda' : 'Flight Paused'}
+            </h2>
             <p className="mt-1 text-xs text-[#57534E]">
-              Holding altitude at {hud.distance} m · Score {hud.score}
+              {isMs
+                ? `Mengekalkan ketinggian pada ${hud.distance} m · Skor ${hud.score}`
+                : `Holding altitude at ${hud.distance} m · Score ${hud.score}`}
             </p>
+
+            {onChangeLanguage && (
+              <div className="mt-3 flex justify-center">
+                <div
+                  role="group"
+                  aria-label={isMs ? 'Bahasa permainan' : 'Game language'}
+                  className="inline-flex rounded-lg border border-[#D6CEBE] bg-[#EFE9DC] p-0.5"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={language === 'en'}
+                    onClick={() => onChangeLanguage('en')}
+                    className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                      language === 'en'
+                        ? 'bg-white text-[#115E59] shadow-sm'
+                        : 'text-[#57534E] hover:text-[#1C1917]'
+                    }`}
+                  >
+                    EN
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={language === 'ms'}
+                    onClick={() => onChangeLanguage('ms')}
+                    className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                      language === 'ms'
+                        ? 'bg-white text-[#115E59] shadow-sm'
+                        : 'text-[#57534E] hover:text-[#1C1917]'
+                    }`}
+                  >
+                    BM
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="mt-5 flex flex-col gap-2.5">
               <button
                 type="button"
                 onClick={handleTogglePause}
                 className="rounded-lg bg-[#115E59] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0F4C48]"
               >
-                Resume Flight
+                {isMs ? 'Sambung Penerbangan' : 'Resume Flight'}
               </button>
               <button
                 type="button"
                 onClick={handleStartOrRestart}
                 className="rounded-lg border border-[#D6CEBE] bg-white px-4 py-2.5 text-sm font-semibold text-[#1C1917] hover:border-[#B45309]"
               >
-                Restart
+                {isMs ? 'Mula Semula' : 'Restart'}
               </button>
               <button
                 type="button"
                 onClick={handleReturnTitle}
                 className="rounded-lg border border-[#D6CEBE] bg-white px-4 py-2.5 text-sm font-semibold text-[#57534E] hover:text-[#1C1917]"
               >
-                Title Screen
+                {isMs ? 'Skrin Tajuk' : 'Title Screen'}
               </button>
               <button
                 type="button"
                 onClick={onExitToAtelier}
                 className="pt-1 text-xs font-medium text-[#115E59] underline underline-offset-4"
               >
-                Return to King KangKang Atelier
+                {isMs ? 'Kembali ke Bengkel King KangKang' : 'Return to King KangKang Atelier'}
               </button>
             </div>
           </div>
@@ -601,29 +721,39 @@ export function WauMinigame({ autostart = false, onExitToAtelier }: WauMinigameP
         <div className="fixed inset-0 z-10 flex items-center justify-center bg-[#1C1917]/60 p-4">
           <div className="w-full max-w-md rounded-2xl border border-[#D6CEBE] bg-[#FAF7F0] p-6 text-center shadow-xl">
             <p className="text-xs font-semibold uppercase tracking-wider text-[#B45309]">
-              {hud.phase === 'victory' ? 'Harvest Flight Complete' : 'Bamboo Frame Snapped'}
+              {hud.phase === 'victory'
+                ? isMs
+                  ? 'Penerbangan Menuai Selesai'
+                  : 'Harvest Flight Complete'
+                : isMs
+                  ? 'Rangka Buluh Patah'
+                  : 'Bamboo Frame Snapped'}
             </p>
             <h2 className="mt-1 font-display text-2xl font-semibold text-[#1C1917]">
               {hud.phase === 'victory'
-                ? 'Master of Angin Timur'
-                : 'Down Over the Bendang'}
+                ? isMs
+                  ? 'Raja Angin Timur'
+                  : 'Master of Angin Timur'
+                : isMs
+                  ? 'Terhempas di Bendang'
+                  : 'Down Over the Bendang'}
             </h2>
 
             <div className="mt-5 grid grid-cols-3 gap-2 rounded-xl border border-[#E2D9C8] bg-white p-3.5">
               <div>
-                <div className="text-[11px] text-[#57534E]">Score</div>
+                <div className="text-[11px] text-[#57534E]">{isMs ? 'Skor' : 'Score'}</div>
                 <div className="font-mono text-lg font-bold tabular-nums text-[#115E59]">
                   {hud.score}
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-[#57534E]">Distance</div>
+                <div className="text-[11px] text-[#57534E]">{isMs ? 'Jarak' : 'Distance'}</div>
                 <div className="font-mono text-lg font-bold tabular-nums text-[#1C1917]">
                   {hud.distance} m
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-[#57534E]">Best</div>
+                <div className="text-[11px] text-[#57534E]">{isMs ? 'Terbaik' : 'Best'}</div>
                 <div className="font-mono text-lg font-bold tabular-nums text-[#B45309]">
                   {hud.bestScore}
                 </div>
@@ -637,14 +767,20 @@ export function WauMinigame({ autostart = false, onExitToAtelier }: WauMinigameP
                 onClick={handleStartOrRestart}
                 className="rounded-lg bg-[#115E59] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#0F4C48]"
               >
-                {hud.phase === 'victory' ? 'Fly Again' : 'Try Again'}
+                {hud.phase === 'victory'
+                  ? isMs
+                    ? 'Terbang Lagi'
+                    : 'Fly Again'
+                  : isMs
+                    ? 'Cuba Lagi'
+                    : 'Try Again'}
               </button>
               <button
                 type="button"
                 onClick={onExitToAtelier}
                 className="rounded-lg border border-[#D6CEBE] bg-white px-5 py-2.5 text-sm font-semibold text-[#1C1917] hover:border-[#115E59]"
               >
-                Back to Atelier
+                {isMs ? 'Kembali ke Bengkel' : 'Back to Atelier'}
               </button>
             </div>
           </div>

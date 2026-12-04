@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createInitialGameState,
+  getSnapshot,
   resetForNewRun,
   spawnHazard,
   spawnPickup,
@@ -86,4 +87,18 @@ test('reaching target distance transitions cleanly to victory', () => {
     stepSimulation(state, 0.04, { upHeld: false, downHeld: false, pulseJustPressed: false }, () => 0.5);
   }
   assert.equal(state.phase, 'victory');
+});
+
+test('getSnapshot exposes Bahasa Melayu phase labels for all wind phases', () => {
+  const state = createInitialGameState(1200, 720);
+  resetForNewRun(state);
+
+  state.distance = 200;
+  assert.equal(getSnapshot(state).phaseLabelMs, 'Bayu Pagi');
+
+  state.distance = 700;
+  assert.equal(getSnapshot(state).phaseLabelMs, 'Gelombang Angin Timur');
+
+  state.distance = 1200;
+  assert.equal(getSnapshot(state).phaseLabelMs, 'Puncak Monsun Menuai');
 });

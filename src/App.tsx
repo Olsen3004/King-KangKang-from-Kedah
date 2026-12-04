@@ -465,6 +465,8 @@ export default function App() {
     return (
       <WauMinigame
         autostart={autostartMinigame}
+        language={chatLanguage}
+        onChangeLanguage={handleChangeLanguage}
         onExitToAtelier={() => {
           setShowMinigame(false);
           if (
@@ -478,10 +480,14 @@ export default function App() {
     );
   }
 
+  const isMs = chatLanguage === 'ms';
+
   return (
     <div id="top" className="min-h-screen bg-[#FAF7F0] text-[#1C1917]">
       <TopBar
         activeTab={activeTab}
+        language={chatLanguage}
+        onChangeLanguage={handleChangeLanguage}
         onSelectTab={handleSelectStudioTab}
         onOpenMinigame={() => setShowMinigame(true)}
         onNewVisitor={handleNewVisitor}
@@ -499,7 +505,7 @@ export default function App() {
                 : 'text-[#57534E]'
             }`}
           >
-            Royal Chat
+            {isMs ? 'Sembang Diraja' : 'Royal Chat'}
           </button>
           <button
             type="button"
@@ -510,14 +516,14 @@ export default function App() {
                 : 'text-[#57534E]'
             }`}
           >
-            Knowledge Studio
+            {isMs ? 'Studio Ilmu' : 'Knowledge Studio'}
           </button>
           <button
             type="button"
             onClick={() => setShowMinigame(true)}
             className="flex-1 rounded-md py-2 text-xs font-semibold text-[#B45309] transition-colors hover:bg-white/60"
           >
-            Minigame
+            {isMs ? 'Permainan' : 'Minigame'}
           </button>
         </div>
 
@@ -553,7 +559,7 @@ export default function App() {
 
           {/* Interactive Knowledge Studio (Right 5 cols) */}
           <aside
-            aria-label="Kedah Wau Kangkang Knowledge Studio"
+            aria-label={isMs ? 'Studio Ilmu Wau Kangkang Kedah' : 'Kedah Wau Kangkang Knowledge Studio'}
             className={`flex flex-col overflow-hidden rounded-xl border border-[#E2D9C8] bg-white lg:col-span-5 lg:h-full lg:min-h-0 ${
               mobilePane === 'studio' ? 'block' : 'hidden lg:flex'
             }`}
@@ -561,14 +567,14 @@ export default function App() {
             {/* Studio Sub-Navigation Tabs (Mobile/Tablet only; desktop uses TopBar) */}
             <div
               role="tablist"
-              aria-label="Knowledge Studio Tabs"
+              aria-label={isMs ? 'Tab Studio Ilmu' : 'Knowledge Studio Tabs'}
               className="grid grid-cols-3 border-b border-[#E2D9C8] bg-[#F7F3EA] p-1.5 gap-1 lg:hidden"
             >
               {(
                 [
-                  { id: 'anatomy', label: 'Anatomy' },
-                  { id: 'doctor', label: 'Doctor' },
-                  { id: 'nlp', label: 'NLP' },
+                  { id: 'anatomy', labelEn: 'Anatomy', labelMs: 'Anatomi' },
+                  { id: 'doctor', labelEn: 'Doctor', labelMs: 'Doktor' },
+                  { id: 'nlp', labelEn: 'NLP', labelMs: 'NLP' },
                 ] as const
               ).map((tab) => {
                 const isSelected = activeTab === tab.id;
@@ -585,7 +591,7 @@ export default function App() {
                         : 'text-[#57534E] hover:text-[#1C1917]'
                     }`}
                   >
-                    {tab.label}
+                    {isMs ? tab.labelMs : tab.labelEn}
                   </button>
                 );
               })}
@@ -593,15 +599,22 @@ export default function App() {
 
             <div className="min-h-0 flex-1 overflow-y-auto p-5">
               {activeTab === 'anatomy' && (
-                <AnatomyCraftView onAskAboutPart={handleAskFromStudio} />
+                <AnatomyCraftView
+                  language={chatLanguage}
+                  onAskAboutPart={handleAskFromStudio}
+                />
               )}
 
               {activeTab === 'doctor' && (
-                <FlightDoctorView onSendDiagnosisToChat={handleAskFromStudio} />
+                <FlightDoctorView
+                  language={chatLanguage}
+                  onSendDiagnosisToChat={handleAskFromStudio}
+                />
               )}
 
               {activeTab === 'nlp' && (
                 <NlpTraceView
+                  language={chatLanguage}
                   latestBotMessage={latestBotMessage}
                   userName={userName}
                 />

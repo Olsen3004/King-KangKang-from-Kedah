@@ -157,7 +157,7 @@ const NON_NAME_WORDS = new Set([
   'saja', 'sahaja', 'juga', 'pula', 'pun', 'masih', 'belum', 'sudah', 'telah',
   'sedang', 'pernah', 'sini', 'situ', 'sana', 'mungkin', 'cuba', 'tanya',
   'bertanya', 'mahu', 'nak', 'ingin', 'hendak', 'suka', 'ada', 'boleh',
-  'berminat', 'mencari', 'datang', 'rasa', 'sedia', 'baru', 'lama', 'maaf',
+  'berminat', 'mencari', 'datang', 'rasa', 'sedia', 'baharu', 'lama', 'maaf',
   'tukar', 'ubah', 'namakan', 'panggil', 'gelar', 'nama', 'kepada', 'jadi',
   'sebagai', 'ialah', 'adalah', 'ini', 'itu', 'tuan', 'raja', 'kawan',
   'sahabat', 'abang', 'kakak', 'cik', 'encik', 'puan', 'sila', 'beritahu',

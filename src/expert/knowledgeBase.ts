@@ -34,8 +34,11 @@ export interface AnatomyPart {
   name: string;
   malayName: string;
   role: string;
+  malayRole: string;
   material: string;
+  malayMaterial: string;
   craftDetail: string;
+  malayCraftDetail: string;
   nodeId: string;
   cx: number;
   cy: number;
@@ -46,7 +49,9 @@ export interface CraftStage {
   title: string;
   malayTitle: string;
   duration: string;
+  malayDuration: string;
   summary: string;
+  malaySummary: string;
   tools: string[];
 }
 
@@ -224,8 +229,11 @@ export const ANATOMY_PARTS: AnatomyPart[] = [
     name: 'Head Finial',
     malayName: 'Kepala Wau',
     role: 'Uppermost aerodynamic prow that leads the spine into incoming wind.',
+    malayRole: 'Haluan aerodinamik paling atas yang membelah angin dan memandu tulang belakang wau.',
     material: 'Tapered Buluh Duri spine tip wrapped in gold/crimson kertas wau.',
+    malayMaterial: 'Hujung tulang belakang Buluh Duri yang diraut tirus dan dibalut kertas wau emas atau merah saga.',
     craftDetail: 'Shaved slightly thinner than the waist so it flexes smoothly in sudden gusts.',
+    malayCraftDetail: 'Diraut sedikit lebih nipis berbanding pinggang supaya mudah melentur apabila disapa angin kencang.',
     nodeId: 'sayap_frame',
     cx: 50.5,
     cy: 10,
@@ -235,8 +243,11 @@ export const ANATOMY_PARTS: AnatomyPart[] = [
     name: 'Humming Bow',
     malayName: 'Busur / Dengung',
     role: 'Generates the signature resonant hum aloft via wind-driven ribbon vibration.',
+    malayRole: 'Menghasilkan dengungan merdu yang menjadi identiti wau di udara melalui getaran jalur daun ibus.',
     material: 'Curved bamboo bow strung with cured daun ibus (palm frond strip).',
+    malayMaterial: 'Busur buluh melengkung yang direntangkan dengan jalur daun ibus yang telah dirawat dan dijemur.',
     craftDetail: 'Mounted at the neck; scraped along its centre edge to tune pitch.',
+    malayCraftDetail: 'Dipasang di bahagian leher; bahagian tengah jalur dikikis halus untuk melaras nada bunyinya.',
     nodeId: 'busur_bow',
     cx: 36,
     cy: 20,
@@ -246,8 +257,11 @@ export const ANATOMY_PARTS: AnatomyPart[] = [
     name: 'Upper Wing Span',
     malayName: 'Sayap Atas',
     role: 'Generates primary aerodynamic lift across Kedah’s open paddy-field breezes.',
+    malayRole: 'Menjana daya angkat utama bagi menampung wau di ruang udara bendang Kedah yang terbuka.',
     material: 'Matched twin arches of Buluh Betong or Buluh Minyak.',
+    malayMaterial: 'Sepasang lengkungan seimbang daripada Buluh Betong atau Buluh Minyak.',
     craftDetail: 'Both sides are whittled and flexed together until weight is identical.',
+    malayCraftDetail: 'Kedua-dua belah sayap diraut dan dilenturkan bersama sehingga berat serta keanjalannya tepat sama.',
     nodeId: 'buluh_duri',
     cx: 18,
     cy: 35,
@@ -257,8 +271,11 @@ export const ANATOMY_PARTS: AnatomyPart[] = [
     name: 'Narrow Waist & Spine',
     malayName: 'Pinggang & Tulang Belakang',
     role: 'Channels airflow between upper wings and lower legs while anchoring the bridle.',
+    malayRole: 'Menyalurkan aliran angin antara sayap atas dan kaki bawah di samping menjadi pautan tali teraju.',
     material: 'Seasoned Buluh Duri spine lashed with waxed cotton thread.',
+    malayMaterial: 'Tulang belakang Buluh Duri yang telah direndam dan diikat kemas dengan benang kapas berlilin.',
     craftDetail: 'Balanced on a fingertip at the centre knot before any paper is glued.',
+    malayCraftDetail: 'Ditimbang pada hujung jari di simpul tengah sebelum sehelai kertas pun ditampal.',
     nodeId: 'teraju_bridle',
     cx: 50.5,
     cy: 48,
@@ -268,8 +285,11 @@ export const ANATOMY_PARTS: AnatomyPart[] = [
     name: 'Sobek Floral Field',
     malayName: 'Ukiran Sobek',
     role: 'Provides wind-taut sail surface while expressing Kedah floral artistry.',
+    malayRole: 'Menyediakan permukaan layar yang tegang menadah angin sambil menyerlahkan seni flora Kedah.',
     material: 'Symmetrical cut kertas wau glued with cooked tapioca starch paste.',
+    malayMaterial: 'Kertas wau berlipat simetri yang dilekatkan dengan gam kanji tepung ubi kayu masak.',
     craftDetail: 'Features Awan Larat and Bunga Ketumbit motifs carved with a pisau ukir.',
+    malayCraftDetail: 'Menampilkan motif Awan Larat dan Bunga Ketumbit yang diukir bebas menggunakan pisau ukir.',
     nodeId: 'sobek_motifs',
     cx: 72,
     cy: 32,
@@ -279,8 +299,11 @@ export const ANATOMY_PARTS: AnatomyPart[] = [
     name: 'Splayed Twin Legs',
     malayName: 'Kaki Terkangkang (Ekor)',
     role: 'Signature split lower lobes giving Wau Kangkang its name and yaw stability.',
+    malayRole: 'Sepasang kaki bawah yang terbuka luas—memberikan nama Wau Kangkang serta menstabilkan olengan arah.',
     material: 'Twin curved bamboo ribs flaring outward below the waist.',
+    malayMaterial: 'Sepasang bilah buluh melengkung yang mengangkang keluar di bawah bahagian pinggang.',
     craftDetail: 'Must mirror evenly in span and curve so the kite tracks straight without swinging.',
+    malayCraftDetail: 'Mesti seimbang dari segi bukaan dan lengkungan kiri-kanan supaya wau meluncur lurus tanpa berpusing.',
     nodeId: 'kangkang_stance',
     cx: 60.5,
     cy: 79,
@@ -293,8 +316,11 @@ export const CRAFT_STAGES: CraftStage[] = [
     title: 'Selecting & Pond-Curing Bamboo',
     malayTitle: 'Memilih & Merendam Buluh',
     duration: '7–14 days',
+    malayDuration: '7–14 hari',
     summary:
       'Mature Buluh Duri (for the spine) and Buluh Betong (for wings) are submerged in muddy pond water to remove sap sugars and deter boring beetles.',
+    malaySummary:
+      'Buluh Duri yang matang (untuk tulang belakang) dan Buluh Betong (untuk sayap) direndam di dalam kolam berlumpur bagi menyingkirkan kanji serta mengelak serangan bubuk.',
     tools: ['Parang', 'Muddy soaking trench', 'Sun-drying rack'],
   },
   {
@@ -302,8 +328,11 @@ export const CRAFT_STAGES: CraftStage[] = [
     title: 'Whittling & Finger-Tip Balancing',
     malayTitle: 'Meraut & Menimbang',
     duration: '3–5 hours',
+    malayDuration: '3–5 jam',
     summary:
       'Strips are shaved millimeter by millimeter with a curved pisau raut until both wings bend identically and balance dead-level on a fingertip.',
+    malaySummary:
+      'Bilah buluh diraut milimeter demi milimeter menggunakan pisau raut sehingga kedua-dua sayap melentur sama rata dan seimbang di hujung jari.',
     tools: ['Pisau raut (whittling knife)', 'Balance thread'],
   },
   {
@@ -311,8 +340,11 @@ export const CRAFT_STAGES: CraftStage[] = [
     title: 'Lashing the Splayed Skeleton',
     malayTitle: 'Mengikat Rangka Terkangkang',
     duration: '2 hours',
+    malayDuration: '2 jam',
     summary:
       'Spine, upper wing bow, narrow waist, and outward-flaring twin legs are lashed tightly with waxed cotton thread—zero nails or metal.',
+    malaySummary:
+      'Tulang belakang, lengkung sayap atas, pinggang ramping, dan dua kaki terkangkang diikat kemas dengan benang kapas berlilin—tanpa paku atau logam.',
     tools: ['Waxed benang cotton thread', 'Beeswax'],
   },
   {
@@ -320,8 +352,11 @@ export const CRAFT_STAGES: CraftStage[] = [
     title: 'Mounting & Tuning the Busur',
     malayTitle: 'Memasang Busur Dengung',
     duration: '1–2 hours',
+    malayDuration: '1–2 jam',
     summary:
       'A slender bamboo bow holding a scraped strip of cured daun ibus is affixed at the neck and wind-tested until it sings cleanly.',
+    malaySummary:
+      'Sebilah busur buluh ramping yang direntangkan jalur daun ibus dipasang di bahagian leher lalu diuji angin sehingga berdengung merdu.',
     tools: ['Daun ibus palm strip', 'Small scraping blade'],
   },
   {
@@ -329,8 +364,11 @@ export const CRAFT_STAGES: CraftStage[] = [
     title: 'Sobek Carving & Starch Papering',
     malayTitle: 'Menyobek & Menampal Kertas',
     duration: '4–8 hours',
+    malayDuration: '4–8 jam',
     summary:
       'Base tissue is pasted with warm tapioca starch; folded layers of colored kertas wau are hand-carved into floral Awan Larat motifs and layered on.',
+    malaySummary:
+      'Kertas asas ditampal dengan gam tepung ubi hangat; lapisan kertas wau berwarna dilipat lalu diukir dengan motif bunga Awan Larat sebelum ditindih kemas.',
     tools: ['Pisau ukir (carving blade)', 'Kertas wau', 'Gam tepung ubi'],
   },
   {
@@ -338,8 +376,11 @@ export const CRAFT_STAGES: CraftStage[] = [
     title: 'Rigging the Teraju Bridle',
     malayTitle: 'Mengikat Teraju',
     duration: '30 mins',
+    malayDuration: '30 minit',
     summary:
       'Two- or three-point bridle lines are knotted along the spine and adjusted according to Kedah harvest-wind strength before maiden launch.',
+    malaySummary:
+      'Tali teraju dua atau tiga punca disimpul pada tulang belakang dan dilaras mengikut kekuatan Angin Timur Kedah sebelum penerbangan sulung.',
     tools: ['Twisted nylon flight cord', 'Test breeze'],
   },
 ];

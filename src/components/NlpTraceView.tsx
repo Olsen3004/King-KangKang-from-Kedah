@@ -1,87 +1,115 @@
 import React from 'react';
-import { ChatMessage } from '../types/chat';
+import { ChatLanguage, ChatMessage } from '../types/chat';
 
 interface NlpTraceViewProps {
+  language: ChatLanguage;
   latestBotMessage: ChatMessage | undefined;
   userName: string | null;
 }
 
-export function NlpTraceView({ latestBotMessage, userName }: NlpTraceViewProps) {
+export function NlpTraceView({ language, latestBotMessage, userName }: NlpTraceViewProps) {
   const analysis = latestBotMessage?.analysis;
+  const isMs = language === 'ms';
 
   return (
     <div className="space-y-4">
       <div className="border-b border-[#E2D9C8] pb-3">
         <h2 className="font-display text-lg font-semibold text-[#1C1917]">
-          NLP &amp; Inference Pipeline Trace
+          {isMs ? 'Jejak Saluran NLP & Inferens' : 'NLP & Inference Pipeline Trace'}
         </h2>
         <p className="text-xs text-[#57534E]">
-          Live record of input validation, Levenshtein spell correction, synonym matching, and rule firing.
+          {isMs
+            ? 'Rekod langsung pengesahan input, pembetulan ejaan Levenshtein, padanan sinonim, dan cetusan peraturan.'
+            : 'Live record of input validation, Levenshtein spell correction, synonym matching, and rule firing.'}
         </p>
       </div>
 
       {!analysis ? (
         <div className="rounded-xl border border-[#E2D9C8] bg-[#FAF7F0] p-4 text-sm text-[#57534E]">
-          Send a message to King KangKang to inspect the real-time NLP preprocessing, spelling
-          corrections, synonym cluster hits, and Semantic Network rule trace.
+          {isMs
+            ? 'Hantar mesej kepada King KangKang untuk melihat prapemprosesan NLP masa nyata, pembetulan ejaan, padanan gugusan sinonim, dan jejak peraturan Rangkaian Semantik.'
+            : 'Send a message to King KangKang to inspect the real-time NLP preprocessing, spelling corrections, synonym cluster hits, and Semantic Network rule trace.'}
         </div>
       ) : (
         <div className="space-y-3 rounded-xl border border-[#E2D9C8] bg-white p-4">
           <dl className="divide-y divide-[#EFE9DC] text-xs">
             <div className="grid grid-cols-3 gap-2 py-2 first:pt-0">
-              <dt className="font-semibold text-[#57534E]">Visitor Memory</dt>
+              <dt className="font-semibold text-[#57534E]">
+                {isMs ? 'Memori Pelawat' : 'Visitor Memory'}
+              </dt>
               <dd className="col-span-2 font-medium text-[#115E59]">
-                {userName ?? 'Awaiting visitor name'}
+                {userName ?? (isMs ? 'Menunggu nama pelawat' : 'Awaiting visitor name')}
               </dd>
             </div>
 
             <div className="grid grid-cols-3 gap-2 py-2">
-              <dt className="font-semibold text-[#57534E]">Validation</dt>
+              <dt className="font-semibold text-[#57534E]">
+                {isMs ? 'Pengesahan' : 'Validation'}
+              </dt>
               <dd className="col-span-2 font-mono text-[#1C1917]">
-                {analysis.isValid ? 'PASS (valid domain query)' : `BLOCKED (${analysis.validationError})`}
+                {analysis.isValid
+                  ? isMs
+                    ? 'LULUS (pertanyaan domain sah)'
+                    : 'PASS (valid domain query)'
+                  : `${isMs ? 'DISEKAT' : 'BLOCKED'} (${analysis.validationError})`}
               </dd>
             </div>
 
             <div className="grid grid-cols-3 gap-2 py-2">
-              <dt className="font-semibold text-[#57534E]">Normalized Text</dt>
+              <dt className="font-semibold text-[#57534E]">
+                {isMs ? 'Teks Ternormal' : 'Normalized Text'}
+              </dt>
               <dd className="col-span-2 font-mono text-[#1C1917]">
                 {analysis.normalizedText || '—'}
               </dd>
             </div>
 
             <div className="grid grid-cols-3 gap-2 py-2">
-              <dt className="font-semibold text-[#57534E]">Spell Corrections</dt>
+              <dt className="font-semibold text-[#57534E]">
+                {isMs ? 'Pembetulan Ejaan' : 'Spell Corrections'}
+              </dt>
               <dd className="col-span-2 font-mono text-[#B45309]">
                 {analysis.spellingCorrections.length > 0
                   ? analysis.spellingCorrections
                       .map((c) => `${c.original} → ${c.corrected} (d=${c.distance})`)
                       .join(', ')
-                  : 'None needed'}
+                  : isMs
+                    ? 'Tiada diperlukan'
+                    : 'None needed'}
               </dd>
             </div>
 
             <div className="grid grid-cols-3 gap-2 py-2">
-              <dt className="font-semibold text-[#57534E]">Synonym Hits</dt>
+              <dt className="font-semibold text-[#57534E]">
+                {isMs ? 'Padanan Sinonim' : 'Synonym Hits'}
+              </dt>
               <dd className="col-span-2 font-mono text-[#1C1917]">
                 {analysis.matchedSynonyms.length > 0
                   ? analysis.matchedSynonyms
                       .map((s) => `${s.matchedTerm} ⇒ ${s.concept}`)
                       .join(' · ')
-                  : 'None'}
+                  : isMs
+                    ? 'Tiada'
+                    : 'None'}
               </dd>
             </div>
 
             <div className="grid grid-cols-3 gap-2 py-2">
-              <dt className="font-semibold text-[#57534E]">Intent &amp; Rule</dt>
+              <dt className="font-semibold text-[#57534E]">
+                {isMs ? 'Niat & Peraturan' : 'Intent & Rule'}
+              </dt>
               <dd className="col-span-2 font-mono text-[#115E59]">
                 {analysis.detectedIntent} ({analysis.questionType}) · {latestBotMessage?.ruleFired}
               </dd>
             </div>
 
             <div className="grid grid-cols-3 gap-2 py-2 last:pb-0">
-              <dt className="font-semibold text-[#57534E]">Confidence</dt>
+              <dt className="font-semibold text-[#57534E]">
+                {isMs ? 'Keyakinan' : 'Confidence'}
+              </dt>
               <dd className="col-span-2 font-mono text-[#1C1917]">
-                {Math.round(analysis.confidence * 100)}% · Engine: {latestBotMessage?.engine ?? 'expert-system'}
+                {Math.round(analysis.confidence * 100)}% · {isMs ? 'Enjin' : 'Engine'}:{' '}
+                {latestBotMessage?.engine ?? 'expert-system'}
               </dd>
             </div>
           </dl>

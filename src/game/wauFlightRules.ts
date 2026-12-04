@@ -60,6 +60,7 @@ export interface SimulationSnapshot {
   busurMaxCooldown: number;
   elapsedSeconds: number;
   phaseLabel: string;
+  phaseLabelMs: string;
 }
 
 export interface WauGameState {
@@ -221,6 +222,7 @@ export function getDifficultyProfile(distance: number): {
   scrollSpeed: number;
   spawnInterval: number;
   phaseLabel: string;
+  phaseLabelMs: string;
   hawkChance: number;
   trellisChance: number;
 } {
@@ -229,6 +231,7 @@ export function getDifficultyProfile(distance: number): {
       scrollSpeed: 245,
       spawnInterval: 1.55,
       phaseLabel: 'Morning Breeze',
+      phaseLabelMs: 'Bayu Pagi',
       hawkChance: 0.2,
       trellisChance: 0.2,
     };
@@ -238,6 +241,7 @@ export function getDifficultyProfile(distance: number): {
       scrollSpeed: 305,
       spawnInterval: 1.2,
       phaseLabel: 'Angin Timur Surge',
+      phaseLabelMs: 'Gelombang Angin Timur',
       hawkChance: 0.34,
       trellisChance: 0.28,
     };
@@ -246,6 +250,7 @@ export function getDifficultyProfile(distance: number): {
     scrollSpeed: 365,
     spawnInterval: 0.92,
     phaseLabel: 'Harvest Monsoon Peak',
+    phaseLabelMs: 'Puncak Monsun Menuai',
     hawkChance: 0.42,
     trellisChance: 0.3,
   };
@@ -660,5 +665,6 @@ export function getSnapshot(state: WauGameState): SimulationSnapshot {
     busurMaxCooldown: state.busurMaxCooldown,
     elapsedSeconds: Math.round(state.elapsedSeconds),
     phaseLabel: diff.phaseLabel,
+    phaseLabelMs: diff.phaseLabelMs,
   };
 }

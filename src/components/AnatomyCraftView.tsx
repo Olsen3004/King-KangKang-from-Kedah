@@ -1,18 +1,22 @@
 import React, { useState } from 'react';
 import { MessageSquare } from 'lucide-react';
 import { ANATOMY_PARTS, CRAFT_STAGES } from '../expert/knowledgeBase';
+import { ChatLanguage } from '../types/chat';
 import WAU_REAL_IMAGE from '../assets/images/wau_kangkang_real.jpg';
 
 const WORKSHOP_IMAGE = '/src/assets/images/wau_craft_workshop_1794768857147.jpg';
 
 interface AnatomyCraftViewProps {
+  language: ChatLanguage;
   onAskAboutPart: (question: string) => void;
 }
 
-export function AnatomyCraftView({ onAskAboutPart }: AnatomyCraftViewProps) {
+export function AnatomyCraftView({ language, onAskAboutPart }: AnatomyCraftViewProps) {
   const [selectedPartId, setSelectedPartId] = useState<string>(ANATOMY_PARTS[5].id); // Default highlight Kaki Terkangkang
   const [anatomyImgFailed, setAnatomyImgFailed] = useState(false);
   const [workshopImgFailed, setWorkshopImgFailed] = useState(false);
+
+  const isMs = language === 'ms';
 
   const selectedPart =
     ANATOMY_PARTS.find((p) => p.id === selectedPartId) ?? ANATOMY_PARTS[0];
@@ -21,10 +25,14 @@ export function AnatomyCraftView({ onAskAboutPart }: AnatomyCraftViewProps) {
     <div className="space-y-5">
       <div className="border-b border-[#E2D9C8] pb-3">
         <h2 className="font-display text-lg font-semibold text-[#1C1917]">
-          Wau Kangkang Anatomy &amp; Craftsmanship
+          {isMs
+            ? 'Anatomi & Pertukangan Wau Kangkang'
+            : 'Wau Kangkang Anatomy & Craftsmanship'}
         </h2>
         <p className="text-xs text-[#57534E]">
-          Select any anatomical hotspot on the kite blueprint to examine its Kedah bamboo craft and role.
+          {isMs
+            ? 'Pilih mana-mana penanda anatomi pada gambar wau untuk meneliti peranan dan seni buluh Kedahnya.'
+            : 'Select any anatomical hotspot on the kite blueprint to examine its Kedah bamboo craft and role.'}
         </p>
       </div>
 
@@ -38,14 +46,18 @@ export function AnatomyCraftView({ onAskAboutPart }: AnatomyCraftViewProps) {
             {!anatomyImgFailed ? (
               <img
                 src={WAU_REAL_IMAGE}
-                alt="Interactive anatomical photograph of a traditional Malaysian Wau Kangkang kite"
+                alt={
+                  isMs
+                    ? 'Gambar anatomi interaktif Wau Kangkang tradisional dari Kedah'
+                    : 'Interactive anatomical photograph of a traditional Malaysian Wau Kangkang kite'
+                }
                 referrerPolicy="no-referrer"
                 onError={() => setAnatomyImgFailed(true)}
                 className="h-full w-full select-none object-contain"
               />
             ) : (
               <div className="flex h-full w-full items-center justify-center rounded-lg border border-dashed border-[#D6CEBE] bg-[#FAF7F0] p-4 text-center text-xs text-[#57534E]">
-                Traditional Wau Kangkang Reference Image
+                {isMs ? 'Gambar Rujukan Wau Kangkang Tradisional' : 'Traditional Wau Kangkang Reference Image'}
               </div>
             )}
 
@@ -56,7 +68,11 @@ export function AnatomyCraftView({ onAskAboutPart }: AnatomyCraftViewProps) {
                 <button
                   key={part.id}
                   type="button"
-                  aria-label={`Select anatomy part ${part.name}`}
+                  aria-label={
+                    isMs
+                      ? `Pilih bahagian anatomi ${part.malayName}`
+                      : `Select anatomy part ${part.name}`
+                  }
                   aria-pressed={isSelected}
                   onClick={() => setSelectedPartId(part.id)}
                   style={{ left: `${part.cx}%`, top: `${part.cy}%` }}
@@ -72,7 +88,9 @@ export function AnatomyCraftView({ onAskAboutPart }: AnatomyCraftViewProps) {
             })}
           </div>
           <p className="mt-2 font-mono text-[10px] tracking-wide text-[#78716C]">
-            Traditional Wau Kangkang · Tap markers 1–6 to inspect
+            {isMs
+              ? 'Wau Kangkang Tradisional · Tekan penanda 1–6 untuk meneliti'
+              : 'Traditional Wau Kangkang · Tap markers 1–6 to inspect'}
           </p>
         </div>
 
@@ -97,24 +115,38 @@ export function AnatomyCraftView({ onAskAboutPart }: AnatomyCraftViewProps) {
             </div>
 
             <div className="pt-1">
-              <p className="text-xs font-medium text-[#B45309]">{selectedPart.malayName}</p>
+              <p className="text-xs font-medium text-[#B45309]">
+                {isMs ? selectedPart.name : selectedPart.malayName}
+              </p>
               <h3 className="font-display text-base font-semibold text-[#1C1917]">
-                {selectedPart.name}
+                {isMs ? selectedPart.malayName : selectedPart.name}
               </h3>
             </div>
 
             <dl className="space-y-2 text-xs leading-relaxed">
               <div>
-                <dt className="font-semibold text-[#292524]">Aerodynamic / Cultural Role</dt>
-                <dd className="text-[#57534E]">{selectedPart.role}</dd>
+                <dt className="font-semibold text-[#292524]">
+                  {isMs ? 'Peranan Aerodinamik & Budaya' : 'Aerodynamic / Cultural Role'}
+                </dt>
+                <dd className="text-[#57534E]">
+                  {isMs ? selectedPart.malayRole : selectedPart.role}
+                </dd>
               </div>
               <div>
-                <dt className="font-semibold text-[#292524]">Traditional Material</dt>
-                <dd className="text-[#57534E]">{selectedPart.material}</dd>
+                <dt className="font-semibold text-[#292524]">
+                  {isMs ? 'Bahan Tradisional' : 'Traditional Material'}
+                </dt>
+                <dd className="text-[#57534E]">
+                  {isMs ? selectedPart.malayMaterial : selectedPart.material}
+                </dd>
               </div>
               <div>
-                <dt className="font-semibold text-[#292524]">Tukang Wau Technique</dt>
-                <dd className="text-[#57534E]">{selectedPart.craftDetail}</dd>
+                <dt className="font-semibold text-[#292524]">
+                  {isMs ? 'Teknik Tukang Wau' : 'Tukang Wau Technique'}
+                </dt>
+                <dd className="text-[#57534E]">
+                  {isMs ? selectedPart.malayCraftDetail : selectedPart.craftDetail}
+                </dd>
               </div>
             </dl>
           </div>
@@ -123,13 +155,19 @@ export function AnatomyCraftView({ onAskAboutPart }: AnatomyCraftViewProps) {
             type="button"
             onClick={() =>
               onAskAboutPart(
-                `Explain how the ${selectedPart.name} (${selectedPart.malayName}) is crafted and why it matters on Wau Kangkang.`,
+                isMs
+                  ? `Terangkan bagaimana ${selectedPart.malayName} (${selectedPart.name}) dihasilkan dan mengapa ia penting pada Wau Kangkang.`
+                  : `Explain how the ${selectedPart.name} (${selectedPart.malayName}) is crafted and why it matters on Wau Kangkang.`,
               )
             }
             className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#115E59] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0F4C48] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#115E59]"
           >
             <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Ask King KangKang about {selectedPart.malayName}</span>
+            <span>
+              {isMs
+                ? `Tanya King KangKang tentang ${selectedPart.malayName}`
+                : `Ask King KangKang about ${selectedPart.malayName}`}
+            </span>
           </button>
         </div>
       </div>
@@ -141,24 +179,31 @@ export function AnatomyCraftView({ onAskAboutPart }: AnatomyCraftViewProps) {
             {!workshopImgFailed ? (
               <img
                 src={WORKSHOP_IMAGE}
-                alt="Traditional Kedah Tukang Wau workbench with bamboo strips, pisau raut knife, and sobek paper patterns"
+                alt={
+                  isMs
+                    ? 'Meja kerja Tukang Wau tradisional Kedah dengan bilah buluh, pisau raut, dan corak kertas sobek'
+                    : 'Traditional Kedah Tukang Wau workbench with bamboo strips, pisau raut knife, and sobek paper patterns'
+                }
                 referrerPolicy="no-referrer"
                 onError={() => setWorkshopImgFailed(true)}
                 className="h-full min-h-[140px] w-full object-cover"
               />
             ) : (
               <div className="flex h-full min-h-[140px] items-center justify-center p-4 text-center text-xs text-[#57534E]">
-                Traditional Tukang Wau Workbench
+                {isMs ? 'Meja Pertukangan Tukang Wau' : 'Traditional Tukang Wau Workbench'}
               </div>
             )}
           </div>
           <div className="flex flex-col justify-center space-y-1.5 sm:col-span-3">
             <h3 className="font-display text-base font-semibold text-[#1C1917]">
-              Six Stages of Traditional Kite-Making
+              {isMs
+                ? 'Enam Tahap Pembuatan Wau Tradisional'
+                : 'Six Stages of Traditional Kite-Making'}
             </h3>
             <p className="text-xs leading-relaxed text-[#57534E]">
-              Every Kedah Wau Kangkang is built without nails or synthetic glue—relying on pond-cured
-              bamboo, finger-tip symmetry, waxed cotton lashing, and hand-carved floral sobek art.
+              {isMs
+                ? 'Setiap Wau Kangkang Kedah dibina tanpa paku atau gam sintetik—berpandukan buluh terendam, keseimbangan hujung jari, ikatan benang berlilin, dan ukiran bunga sobek tangan.'
+                : 'Every Kedah Wau Kangkang is built without nails or synthetic glue—relying on pond-cured bamboo, finger-tip symmetry, waxed cotton lashing, and hand-carved floral sobek art.'}
             </p>
           </div>
         </div>
@@ -168,13 +213,16 @@ export function AnatomyCraftView({ onAskAboutPart }: AnatomyCraftViewProps) {
             <li key={stage.step} className="py-2.5 first:pt-1 last:pb-0">
               <div className="flex items-baseline justify-between gap-2">
                 <p className="text-xs font-semibold text-[#1C1917]">
-                  <span className="font-mono text-[#B45309]">0{stage.step}.</span> {stage.title}
+                  <span className="font-mono text-[#B45309]">0{stage.step}.</span>{' '}
+                  {isMs ? stage.malayTitle : stage.title}
                 </p>
                 <span className="font-mono text-[11px] text-[#78716C] whitespace-nowrap shrink-0">
-                  {stage.duration}
+                  {isMs ? stage.malayDuration : stage.duration}
                 </span>
               </div>
-              <p className="mt-0.5 text-xs leading-relaxed text-[#57534E]">{stage.summary}</p>
+              <p className="mt-0.5 text-xs leading-relaxed text-[#57534E]">
+                {isMs ? stage.malaySummary : stage.summary}
+              </p>
             </li>
           ))}
         </ol>

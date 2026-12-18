@@ -1,155 +1,52 @@
 import React from 'react';
-import {
-  isTrailingPunctuationOnly,
-  parseProseBlocks,
-  TextSpan,
-} from '../utils/speechSync';
+import { isTrailingPunctuationOnly, parseProseBlocks, TextSpan } from '../utils/speechSync';
 
-interface FormattedProseProps {
-  text: string;
-  activeWordIndex?: number | null;
+function wrapSpan(span: TextSpan, key: string, content: React.ReactNode) {
+  if (span.kind === 'bold') return <strong key={key} className="font-semibold text-[#1C1917]">{content}</strong>;
+  if (span.kind === 'italic') return <em key={key} className="italic text-[#44403C]">{content}</em>;
+  return <React.Fragment key={key}>{content}</React.Fragment>;
 }
 
 function renderSpanWords(
-  span: TextSpan,
-  wordCursor: { value: number },
-  prevEndedWithSpace: { value: boolean },
-  activeWordIndex: number | null | undefined,
-  keyPrefix: string,
+  span: TextSpan, wordCursor: { value: number }, prevSpace: { value: boolean }, activeWordIndex: number | null | undefined, key: string,
 ): React.ReactNode {
-  const isTracking = typeof activeWordIndex === 'number' && activeWordIndex >= 0;
-  if (!isTracking) {
-    if (span.kind === 'bold') {
-      return (
-        <strong key={keyPrefix} className="font-semibold text-[#1C1917]">
-          {span.text}
-        </strong>
-      );
-    }
-    if (span.kind === 'italic') {
-      return (
-        <em key={keyPrefix} className="italic text-[#44403C]">
-          {span.text}
-        </em>
-      );
-    }
-    return <React.Fragment key={keyPrefix}>{span.text}</React.Fragment>;
-  }
+  if (typeof activeWordIndex !== 'number' || activeWordIndex < 0) return wrapSpan(span, key, span.text);
 
-  const tokens = span.text.split(/(\s+)/);
-  const renderedTokens = tokens.map((tok, tIdx) => {
+  const nodes = span.text.split(/(\s+)/).map((tok, i) => {
     if (!tok) return null;
-    if (/^\s+$/.test(tok)) {
-      prevEndedWithSpace.value = true;
-      return <React.Fragment key={`${keyPrefix}-s-${tIdx}`}>{tok}</React.Fragment>;
-    }
+    if (/^\s+$/.test(tok)) { prevSpace.value = true; return <React.Fragment key={`${key}-s-${i}`}>{tok}</React.Fragment>; }
 
-    let myIndex: number;
-    if (
-      !prevEndedWithSpace.value &&
-      wordCursor.value > 0 &&
-      isTrailingPunctuationOnly(tok)
-    ) {
-      myIndex = wordCursor.value - 1;
-    } else {
-      myIndex = wordCursor.value;
-      wordCursor.value += 1;
-    }
-    prevEndedWithSpace.value = false;
+    let idx: number;
+    if (!prevSpace.value && wordCursor.value > 0 && isTrailingPunctuationOnly(tok)) idx = wordCursor.value - 1;
+    else { idx = wordCursor.value; wordCursor.value += 1; }
+    prevSpace.value = false;
 
-    const isCurrent = myIndex === activeWordIndex;
-    const isPast = myIndex < (activeWordIndex ?? -1);
-
+    const cur = idx === activeWordIndex;
+    const past = idx < activeWordIndex;
     return (
-      <span
-        key={`${keyPrefix}-w-${tIdx}-${myIndex}`}
-        data-word-index={myIndex}
-        data-active-word={isCurrent ? 'true' : undefined}
-        className={
-          isCurrent
-            ? 'rounded bg-[#FDE68A]/85 px-0.5 text-[#1C1917] shadow-[0_1px_0_#D97706] transition-colors duration-75'
-            : isPast
-              ? 'text-[#1C1917] transition-colors duration-150'
-              : 'text-[#57534E] transition-colors duration-150'
-        }
-      >
+      <span key={`${key}-w-${i}-${idx}`} data-word-index={idx} data-active-word={cur ? 'true' : undefined}
+        className={cur ? 'rounded bg-[#FDE68A]/85 px-0.5 text-[#1C1917] shadow-[0_1px_0_#D97706] transition-colors duration-75' : past ? 'text-[#1C1917] transition-colors duration-150' : 'text-[#57534E] transition-colors duration-150'}>
         {tok}
       </span>
     );
   });
-
-  if (span.kind === 'bold') {
-    return (
-      <strong key={keyPrefix} className="font-semibold text-[#1C1917]">
-        {renderedTokens}
-      </strong>
-    );
-  }
-  if (span.kind === 'italic') {
-    return (
-      <em key={keyPrefix} className="italic text-[#44403C]">
-        {renderedTokens}
-      </em>
-    );
-  }
-  return <React.Fragment key={keyPrefix}>{renderedTokens}</React.Fragment>;
+  return wrapSpan(span, key, nodes);
 }
 
-export const FormattedProse = React.memo(function FormattedProse({
-  text,
-  activeWordIndex = null,
-}: FormattedProseProps) {
-  const blocks = parseProseBlocks(text);
+export const FormattedProse = React.memo(function FormattedProse({ text, activeWordIndex = null }: { text: string; activeWordIndex?: number | null }) {
   const wordCursor = { value: 0 };
+  const renderLine = (spans: TextSpan[], key: string) => {
+    const prevSpace = { value: true };
+    return spans.map((s, si) => renderSpanWords(s, wordCursor, prevSpace, activeWordIndex, `${key}-s${si}`));
+  };
 
   return (
     <div className="space-y-2.5 text-[15px] leading-[1.65] text-[#292524]">
-      {blocks.map((block, idx) => {
-        if (block.isNumberedList) {
-          return (
-            <ol key={idx} className="list-decimal space-y-1.5 pl-5">
-              {block.lines.map((lineSpans, lIdx) => {
-                const prevEndedWithSpace = { value: true };
-                return (
-                  <li key={lIdx}>
-                    {lineSpans.map((span, sIdx) =>
-                      renderSpanWords(
-                        span,
-                        wordCursor,
-                        prevEndedWithSpace,
-                        activeWordIndex,
-                        `b${idx}-l${lIdx}-s${sIdx}`,
-                      ),
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
-          );
-        }
-
-        return (
-          <p key={idx}>
-            {block.lines.map((lineSpans, lIdx) => {
-              const prevEndedWithSpace = { value: true };
-              return (
-                <React.Fragment key={lIdx}>
-                  {lIdx > 0 && <br />}
-                  {lineSpans.map((span, sIdx) =>
-                    renderSpanWords(
-                      span,
-                      wordCursor,
-                      prevEndedWithSpace,
-                      activeWordIndex,
-                      `b${idx}-l${lIdx}-s${sIdx}`,
-                    ),
-                  )}
-                </React.Fragment>
-              );
-            })}
-          </p>
-        );
-      })}
+      {parseProseBlocks(text).map((block, bIdx) =>
+        block.isNumberedList
+          ? <ol key={bIdx} className="list-decimal space-y-1.5 pl-5">{block.lines.map((l, lIdx) => <li key={lIdx}>{renderLine(l, `b${bIdx}-l${lIdx}`)}</li>)}</ol>
+          : <p key={bIdx}>{block.lines.map((l, lIdx) => <React.Fragment key={lIdx}>{lIdx > 0 && <br />}{renderLine(l, `b${bIdx}-l${lIdx}`)}</React.Fragment>)}</p>,
+      )}
     </div>
   );
 });

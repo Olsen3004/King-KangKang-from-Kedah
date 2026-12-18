@@ -202,6 +202,7 @@ test('Bahasa Melayu greetings, name handling, intents, follow-ups, and honest fa
   assert.ok(bambooMs.replyText.includes('Buluh Duri'));
 
   const busurMs = runExpertInference('Kenapa busur wau saya senyap dan tak berbunyi?', 'Aiman', false);
+  assert.equal(busurMs.updatedUserName, 'Aiman');
   assert.equal(busurMs.language, 'ms');
   assert.equal(busurMs.analysis.detectedIntent, 'flight_diagnosis');
   assert.equal(busurMs.ruleFired, 'RULE_SILENT_BUSUR');

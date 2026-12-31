@@ -491,8 +491,8 @@ export function renderWauScene(ctx: CanvasRenderingContext2D, state: WauGameStat
   // 6. Kite Flyer on the Bund + Taut Teraju Cotton Line
   const isTitle = state.phase === 'title';
   const narrow = width < 768;
-  const kiteY = isTitle ? (narrow ? Math.min(height * 0.72, groundY - 68) : height * 0.38) + Math.sin(clock * 2.1) * 14 : state.kiteY;
-  const kiteX = isTitle ? (narrow ? width * 0.56 : width * 0.72) : state.kiteX;
+  const kiteY = isTitle ? (narrow ? Math.min(height * 0.79, groundY - 40) : height * 0.38) + Math.sin(clock * 2.1) * (narrow ? 8 : 14) : state.kiteY;
+  const kiteX = isTitle ? (narrow ? width * 0.52 : width * 0.72) : state.kiteX;
   const kiteTilt = isTitle ? Math.sin(clock * 1.6) * 0.08 : state.kiteTilt;
 
   const anchorX = Math.max(48, kiteX - 205), anchorY = groundY + 9;
@@ -548,12 +548,12 @@ export function renderWauScene(ctx: CanvasRenderingContext2D, state: WauGameStat
   // Showcase animated collectibles floating gently on title screen sky
   if (isTitle) {
     ctx.save();
-    ctx.translate(kiteX - 110, kiteY + 62 + Math.sin(clock * 3) * 6);
-    drawPadiPickup(ctx, 17, clock, 0.5);
+    ctx.translate(kiteX - (narrow ? 105 : 110), kiteY + (narrow ? 28 : 62) + Math.sin(clock * 3) * 6);
+    drawPadiPickup(ctx, narrow ? 15 : 17, clock, 0.5);
     ctx.restore();
     ctx.save();
-    ctx.translate(kiteX + 108, kiteY - 46 + Math.cos(clock * 2.4) * 6);
-    drawWindRingPickup(ctx, 22, clock);
+    ctx.translate(kiteX + (narrow ? 105 : 108), kiteY - (narrow ? 8 : 46) + Math.cos(clock * 2.4) * 6);
+    drawWindRingPickup(ctx, narrow ? 18 : 22, clock);
     ctx.restore();
   }
 
@@ -577,7 +577,7 @@ export function renderWauScene(ctx: CanvasRenderingContext2D, state: WauGameStat
     state.hitFlashTimer > 0,
     state.invulnTimer > 0 && Math.floor(state.invulnTimer * 16) % 2 === 0,
     state.busurWaveTimer,
-    isTitle ? 1.25 : 1.12,
+    isTitle ? (narrow ? 0.92 : 1.25) : 1.12,
   );
   ctx.restore();
 }

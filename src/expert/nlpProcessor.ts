@@ -126,6 +126,7 @@ const GUARD_WORDS = new Set([
   'state', 'place', 'thing', 'person', 'people', 'color', 'sound', 'shape', 'video', 'photo', 'image', 'write', 'speak', 'think',
   'former', 'latter', 'first', 'second', 'option', 'choice', 'either', 'neither', 'mentioned', 'earlier', 'previous', 'continue',
   'elaborate', 'detail', 'details', 'explain', 'both', 'more', 'number', 'year', 'years', 'old', 'time', 'date',
+  'come', 'goes', 'went', 'made', 'give', 'take', 'find', 'look', 'play', 'work', 'used', 'kept', 'built', 'flown', 'held', 'called',
   'berapa', 'harga', 'beli', 'membeli', 'jual', 'menjual', 'kedai', 'berat', 'warna', 'bunyi', 'bentuk', 'orang', 'cuaca', 'tempat',
   'masa', 'kawan', 'sekolah', 'rumah', 'makan', 'minum', 'kereta', 'sekarang', 'macam', 'mana', 'kenapa', 'mengapa', 'bagaimana',
   'pertama', 'kedua', 'lanjut', 'boleh', 'tidak', 'mahu', 'ingin', 'hendak', 'cerita', 'ceritakan', 'terangkan', 'jelaskan', 'siapa',
@@ -133,6 +134,13 @@ const GUARD_WORDS = new Set([
   'kalau', 'jika', 'tetapi', 'atau', 'tinggi', 'panjang', 'kecil', 'besar', 'kanan', 'kiri', 'semua', 'selamat', 'pagi', 'petang',
   'malam', 'tengah', 'hari', 'terima', 'kasih', 'tolong', 'tukar', 'ubah', 'panggil', 'nama', 'kepada', 'apakah', 'bilakah', 'hujan',
   'panas', 'suhu', 'kedua-duanya', 'juga', 'pula', 'sudah', 'sedang',
+  'dibuat', 'penting', 'kurang', 'bawah', 'atas', 'punca', 'sekata', 'perlahan', 'kencang', 'menghadapi', 'lemah', 'kuat', 'keras',
+  'lembut', 'mudah', 'susah', 'senang', 'cepat', 'lambat', 'buka', 'tutup', 'lepas', 'mula', 'akhir', 'biasa', 'selalu', 'sentiasa',
+  'semakin', 'paling', 'hanya', 'sekitar', 'selain', 'bahagian', 'sepasang', 'sendiri', 'tersebut', 'seperti', 'sekali', 'panjang',
+  'pendek', 'nipis', 'tipis', 'tebal', 'kendur', 'tegang', 'lembap', 'kering', 'lurus', 'halus', 'kasar', 'indah', 'cantik', 'merdu',
+  'nyaring', 'dibina', 'dipasang', 'dilaras', 'dinaikkan', 'digunakan', 'diukir', 'direndam', 'berasal', 'menjadi', 'mempunyai',
+  'memberi', 'menghasilkan', 'memainkan', 'menahan', 'meluncur', 'membuatnya', 'membaikinya', 'mengatasinya', 'kadar', 'tahap', 'mutu',
+  'jenis', 'sebelah', 'semasa', 'selepas', 'sebelum', 'apabila', 'ketika', 'supaya', 'antara', 'sehingga', 'darinya', 'padanya',
 ]);
 
 const PURE_OVERVIEW_WORDS = new Set([

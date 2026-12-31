@@ -1,12 +1,104 @@
-import type { ChatLanguage } from '../types/chat';
+import type { ChatChoice, ChatLanguage } from '../types/chat';
 import { DIAGNOSTIC_RULES, DiagnosticRule, SEMANTIC_EDGES } from './knowledgeBase';
 import { FollowUpReference, getTimeGreeting, IntentType, NlpAnalysisResult, processQuery } from './nlpProcessor';
 
 export interface LastBotContext { ruleFired?: string; text?: string; }
 export interface InferenceResult {
-  replyText: string; activeNodeIds: string[]; activeEdgeIds: string[]; ruleFired: string;
+  replyText: string; choices: ChatChoice[]; activeNodeIds: string[]; activeEdgeIds: string[]; ruleFired: string;
   matchedDiagnosis: DiagnosticRule | null; analysis: NlpAnalysisResult;
   updatedUserName: string | null; stillAwaitingName: boolean; language: ChatLanguage;
+}
+
+function getBubbleChoices(ruleFired: string, lang: ChatLanguage): ChatChoice[] {
+  const ms = lang === 'ms';
+  const c = {
+    origin: {
+      label: ms ? 'Asal usul di Kedah' : 'Origin in Kedah',
+      prompt: ms ? 'Di manakah asal usul Wau Kangkang di Kedah?' : 'Where did Wau Kangkang originate in Kedah?',
+    },
+    name: {
+      label: ms ? 'Kenapa "Kangkang"?' : 'Why "Kangkang"?',
+      prompt: ms ? 'Mengapakah ia dinamakan Wau Kangkang?' : 'Why is it named Wau Kangkang?',
+    },
+    bamboo: {
+      label: ms ? 'Rawatan buluh' : 'Bamboo curing',
+      prompt: ms ? 'Bagaimanakah cara memilih dan merendam buluh duri?' : 'How do artisans cure bamboo for the frame?',
+    },
+    sobek: {
+      label: ms ? 'Seni ukiran sobek' : 'Sobek floral art',
+      prompt: ms ? 'Bagaimanakah seni ukiran sobek dibuat?' : 'How are floral sobek patterns carved?',
+    },
+    busur: {
+      label: ms ? 'Busur berdengung' : 'Singing busur bow',
+      prompt: ms ? 'Bagaimanakah busur wau menghasilkan bunyi dengung?' : 'How does the busur humming bow work?',
+    },
+    compare: {
+      label: ms ? 'Bandingkan dengan Wau Bulan' : 'Compare with Wau Bulan',
+      prompt: ms ? 'Apakah perbezaan Wau Kangkang dan Wau Bulan?' : 'Compare Wau Kangkang with Wau Bulan',
+    },
+    anatomy: {
+      label: ms ? 'Bahagian anatomi' : 'Anatomy parts',
+      prompt: ms ? 'Terangkan bahagian anatomi Wau Kangkang' : 'Explain the six anatomy parts of Wau Kangkang',
+    },
+    fixSpin: {
+      label: ms ? 'Baiki wau berpusing' : 'Fix spinning kite',
+      prompt: ms ? 'Wau saya berpusing ke satu arah' : 'My kite keeps spinning to one side',
+    },
+    fixBusur: {
+      label: ms ? 'Baiki busur senyap' : 'Fix silent busur',
+      prompt: ms ? 'Kenapa busur wau saya senyap?' : 'Why is my busur silent?',
+    },
+    fixDive: {
+      label: ms ? 'Baiki wau menjunam' : 'Fix nose-diving',
+      prompt: ms ? 'Wau saya menjunam dalam angin' : 'My kite nose-dives in wind',
+    },
+    fixGust: {
+      label: ms ? 'Wau goyang angin kuat' : 'Fix gust wobble',
+      prompt: ms ? 'Wau saya bergoyang kuat dalam angin kencang' : 'My kite wobbles in strong gusts',
+    },
+  };
+
+  switch (ruleFired) {
+    case 'RULE_INITIAL_TIME_GREETING':
+    case 'RULE_RETURNING_VISITOR_GREETING':
+    case 'RULE_NAME_REGISTRATION':
+    case 'RULE_GREETING_RESPONSE':
+    case 'RULE_IDENTITY_INTRODUCTION':
+    case 'EXCEPTION_INVALID_INPUT':
+    case 'EXCEPTION_OUT_OF_DOMAIN_GUARD':
+      return [c.origin, c.bamboo, c.busur];
+    case 'RULE_SEMANTIC_ORIGIN_CULTURE':
+    case 'RULE_SEMANTIC_ORIGIN_AND_SILHOUETTE':
+      return [c.name, c.bamboo, c.busur];
+    case 'RULE_SEMANTIC_NAME_SILHOUETTE':
+      return [c.compare, c.anatomy, c.bamboo];
+    case 'RULE_SEMANTIC_BAMBOO_CRAFT':
+    case 'RULE_SEMANTIC_BAMBOO_AND_BUSUR':
+      return [c.sobek, c.busur, c.anatomy];
+    case 'RULE_SEMANTIC_SOBEK_ART':
+      return [c.busur, c.anatomy, c.compare];
+    case 'RULE_SEMANTIC_BUSUR_ACOUSTICS':
+      return [c.fixBusur, c.anatomy, c.sobek];
+    case 'RULE_SEMANTIC_REGIONAL_COMPARISON':
+      return [c.name, c.origin, c.anatomy];
+    case 'RULE_SEMANTIC_ANATOMY_BLUEPRINT':
+    case 'RULE_SEMANTIC_COMPLETE_OVERVIEW':
+      return [c.sobek, c.busur, c.fixSpin];
+    case 'RULE_SPIN_ASYMMETRY':
+      return [c.fixDive, c.fixGust, c.anatomy];
+    case 'RULE_NOSE_DIVE':
+      return [c.fixSpin, c.fixGust, c.anatomy];
+    case 'RULE_SILENT_BUSUR':
+      return [c.busur, c.fixSpin, c.bamboo];
+    case 'RULE_BAMBOO_CRACK_ROT':
+      return [c.bamboo, c.anatomy, c.fixSpin];
+    case 'RULE_GUST_WOBBLE':
+      return [c.fixDive, c.fixSpin, c.anatomy];
+    case 'RULE_FAREWELL':
+      return [c.origin, c.busur];
+    default:
+      return [c.origin, c.bamboo, c.fixSpin];
+  }
 }
 
 export function createInitialGreetingMessage(existingUserName: string | null, now: Date = new Date(), language: ChatLanguage = 'en') {
@@ -19,14 +111,16 @@ export function createInitialGreetingMessage(existingUserName: string | null, no
         : `${tg}, ${existingUserName}! Welcome back to the royal workshop of King KangKang. The harvest breezes over Kedah’s paddy fields are gentle today—what aspect of Wau Kangkang’s heritage, splayed silhouette, or traditional bamboo craft would you like to explore next?`,
       activeNodeIds: ['wau_kangkang', 'kedah_heritage'], activeEdgeIds: ['e1'],
       ruleFired: 'RULE_RETURNING_VISITOR_GREETING', awaitingName: false, language,
+      choices: getBubbleChoices('RULE_RETURNING_VISITOR_GREETING', language),
     };
   }
   return {
     text: ms
-      ? `${tg}! Saya King KangKang, raja wau diraja serta penjaga warisan Wau Kangkang tradisional dari Kedah. Di seluruh dataran padi utara kita, layang-layang berkaki terbuka ini mengalunkan irama busur buluh setiap kali angin menuai bertiup. Sebelum kita melangkah masuk ke bengkel, boleh saya ketahui nama anda?`
-      : `${tg}! I am King KangKang, crowned Wau King and royal guardian of Kedah’s traditional Wau Kangkang. Across our northern paddy plains, this wide-legged kite sings with a bamboo busur bow whenever harvest winds blow. Before we step into the workshop, may I know your name?`,
+      ? `${tg}! Saya King KangKang, raja wau diraja serta penjaga warisan Wau Kangkang tradisional dari Kedah. Di seluruh dataran padi utara kita, layang-layang berkaki terbuka ini mengalunkan irama busur buluh setiap kali angin menuai bertiup. Sebelum kita melangkah masuk ke bengkel, siapakah nama anda?`
+      : `${tg}! I am King KangKang, crowned Wau King and royal guardian of Kedah’s traditional Wau Kangkang. Across our northern paddy plains, this wide-legged kite sings with a bamboo busur bow whenever harvest winds blow. Before we step into the workshop, what name should I call you?`,
     activeNodeIds: ['wau_kangkang', 'kedah_heritage', 'busur_bow'], activeEdgeIds: ['e1', 'e7'],
     ruleFired: 'RULE_INITIAL_TIME_GREETING', awaitingName: true, language,
+    choices: getBubbleChoices('RULE_INITIAL_TIME_GREETING', language),
   };
 }
 
@@ -92,7 +186,7 @@ export function runExpertInference(
   const friend = name ?? (ms ? 'sahabat' : 'my friend');
 
   const pack = (replyText: string, activeNodeIds: string[], ruleFired: string, stillAwaitingName = false, matchedDiagnosis: DiagnosticRule | null = null): InferenceResult => ({
-    replyText, activeNodeIds, activeEdgeIds: edgesBetween(activeNodeIds), ruleFired,
+    replyText, choices: getBubbleChoices(ruleFired, lang), activeNodeIds, activeEdgeIds: edgesBetween(activeNodeIds), ruleFired,
     matchedDiagnosis, analysis, updatedUserName: name, stillAwaitingName, language: lang,
   });
 
@@ -117,8 +211,8 @@ export function runExpertInference(
   if (intent === 'name_intro' && analysis.extractedName) {
     const tg = getTimeGreeting(now, lang);
     return pack(
-      ms ? `${tg}, ${analysis.extractedName}! Berbesar hati saya menyambut kedatangan anda ke bengkel diraja saya di Kedah. Apakah yang ingin anda terokai dahulu—kisah budaya mengapa Wau Kangkang berbentuk kaki terkangkang di bendang padi, atau rahsia Tukang Wau merendam buluh serta menala busur yang berdengung?`
-        : `${tg}, ${analysis.extractedName}! Welcome into my Kedah atelier—I will remember your name throughout our chat. What draws your curiosity first—the cultural story of why Wau Kangkang has wide-splayed legs over paddy fields, or the Tukang Wau secrets of curing bamboo and tuning the singing busur bow?`,
+      ms ? `${tg}, ${analysis.extractedName}! Berbesar hati saya menyambut kedatangan anda ke bengkel diraja saya di Kedah. Apakah perkara tentang warisan, seni pembuatan, atau penerbangan Wau Kangkang yang ingin anda terokai dahulu?`
+        : `${tg}, ${analysis.extractedName}! Welcome into my Kedah atelier—I will remember your name throughout our chat. What aspect of Wau Kangkang’s heritage, craftsmanship, or flight would you like to explore first?`,
       ['wau_kangkang', 'kedah_heritage', 'kangkang_stance'], 'RULE_NAME_REGISTRATION',
     );
   }
@@ -128,22 +222,22 @@ export function runExpertInference(
 
   if (introChoice === 'former') {
     return pack(
-      ms ? `${ack}Dengan senang hati, ${friend}! Di seluruh **Kedah** (*Jelapang Padi*), **Wau Kangkang** dinaikkan selepas *musim menuai* ketika *Angin Timur* bertiup sekata di bendang Kota Setar, Kubang Pasu, dan Yan. Namanya lahir daripada bentuk **kangkang** (*kaki terkangkang*) yang mengemudi arah dengan stabil. Mahu dengar cara merendam *buluh duri*, atau cara *busur* ditala supaya menyanyi?`
-        : `${ack}Gladly, ${friend}! Across **Kedah** (*Jelapang Padi*), farmers launch **Wau Kangkang** after *musim menuai* when steady *Angin Timur* monsoon winds sweep the *bendang* plains of Kota Setar, Kubang Pasu, and Yan. Its name comes from **kangkang**—wide-splayed twin legs stabilizing flight yaw. Want to hear how *buluh duri* bamboo is cured, or how the *busur* sings aloft?`,
+      ms ? `${ack}Dengan senang hati, ${friend}! Di seluruh **Kedah** (*Jelapang Padi*), **Wau Kangkang** dinaikkan selepas *musim menuai* ketika *Angin Timur* bertiup sekata di bendang Kota Setar, Kubang Pasu, dan Yan. Namanya lahir daripada bentuk **kangkang** (*kaki terkangkang*) yang mengemudi arah dengan stabil. Apakah aspek seni buluh, ukiran, atau penerbangannya yang menarik perhatian anda seterusnya?`
+        : `${ack}Gladly, ${friend}! Across **Kedah** (*Jelapang Padi*), farmers launch **Wau Kangkang** after *musim menuai* when steady *Angin Timur* monsoon winds sweep the *bendang* plains of Kota Setar, Kubang Pasu, and Yan. Its name comes from **kangkang**—wide-splayed twin legs stabilizing flight yaw. What aspect of its bamboo craft, carving, or flight sparks your curiosity next?`,
       ['wau_kangkang', 'kedah_heritage', 'harvest_culture', 'kangkang_stance'], 'RULE_SEMANTIC_ORIGIN_AND_SILHOUETTE',
     );
   }
   if (introChoice === 'latter') {
     return pack(
-      ms ? `${ack}Silakan, ${friend}! Tukang Wau memilih **Buluh Duri** matang untuk tulang belakang serta **Buluh Betong** bagi sayap, merendamkannya (*merendam*) di lumpur kolam 1–2 minggu agar bebas kumbang *bubuk*, meraut dengan *pisau raut*, dan memasang jalur **daun ibus** pada **busur** untuk berdengung merdu. Ingin tahu seni ukiran *sobek* atau ikatan *teraju*?`
-        : `${ack}With pleasure, ${friend}! Artisans harvest mature **Buluh Duri** for the spine and supple **Buluh Betong** for wings, pond-soak (*merendam*) strips 1–2 weeks to deter *bubuk* beetles, shave with a *pisau raut* to fingertip balance, and mount a cured **daun ibus** **busur** bow that hums aloft. Curious about *sobek* floral carving or the *teraju* bridle?`,
+      ms ? `${ack}Silakan, ${friend}! Tukang Wau memilih **Buluh Duri** matang untuk tulang belakang serta **Buluh Betong** bagi sayap, merendamkannya (*merendam*) di lumpur kolam 1–2 minggu agar bebas kumbang *bubuk*, meraut dengan *pisau raut*, dan memasang jalur **daun ibus** pada **busur** untuk berdengung merdu. Bahagian seni hiasan atau talaan penerbangan mana yang ingin anda pelajari seterusnya?`
+        : `${ack}With pleasure, ${friend}! Artisans harvest mature **Buluh Duri** for the spine and supple **Buluh Betong** for wings, pond-soak (*merendam*) strips 1–2 weeks to deter *bubuk* beetles, shave with a *pisau raut* to fingertip balance, and mount a cured **daun ibus** **busur** bow that hums aloft. What part of its decoration or flight rigging would you like to explore next?`,
       ['wau_kangkang', 'buluh_duri', 'sayap_frame', 'busur_bow'], 'RULE_SEMANTIC_BAMBOO_AND_BUSUR',
     );
   }
   if (introChoice === 'both') {
     return pack(
-      ms ? `${ack}Hebat, ${friend}! Di dataran *Jelapang Padi* Kedah, **Wau Kangkang** menyatukan semangat *gotong-royong* musim menuai dengan bentuk kaki *terkangkang* yang stabil. Untuk ketahanan rangka, **Buluh Duri** dan **Buluh Betong** direndam sehingga dua minggu sebelum diimbangi serta dipasang jalur **daun ibus** pada **busur**. Ingin zoom pada ukiran *sobek* atau ikatan *teraju*?`
-        : `${ack}Wonderful, ${friend}! Across Kedah’s *Jelapang Padi* plains, **Wau Kangkang** unites post-harvest *gotong-royong* joy with wide-splayed (*terkangkang*) flight stability. Craft-wise, artisans soak **Buluh Duri** and **Buluh Betong** in pond mud up to two weeks, fingertip-balance the frame, and string **daun ibus** on the **busur** bow. Shall we inspect *sobek* art or the *teraju* bridle next?`,
+      ms ? `${ack}Hebat, ${friend}! Di dataran *Jelapang Padi* Kedah, **Wau Kangkang** menyatukan semangat *gotong-royong* musim menuai dengan bentuk kaki *terkangkang* yang stabil. Untuk ketahanan rangka, **Buluh Duri** dan **Buluh Betong** direndam sehingga dua minggu sebelum diimbangi serta dipasang jalur **daun ibus** pada **busur**. Perincian Wau Kangkang mana yang ingin anda selami selepas ini?`
+        : `${ack}Wonderful, ${friend}! Across Kedah’s *Jelapang Padi* plains, **Wau Kangkang** unites post-harvest *gotong-royong* joy with wide-splayed (*terkangkang*) flight stability. Craft-wise, artisans soak **Buluh Duri** and **Buluh Betong** in pond mud up to two weeks, fingertip-balance the frame, and string **daun ibus** on the **busur** bow. What detail of Wau Kangkang would you like to dive into next?`,
       ['wau_kangkang', 'kedah_heritage', 'harvest_culture', 'kangkang_stance', 'buluh_duri', 'busur_bow'], 'RULE_SEMANTIC_COMPLETE_OVERVIEW',
     );
   }
@@ -165,20 +259,20 @@ export function runExpertInference(
       );
     case 'name_silhouette':
       return pack(
-        ms ? `${ack}${np}nama **Wau Kangkang** berasal daripada perkataan Melayu *kangkang* (kaki terbuka lebar). Di bawah *sayap* yang lebar dan *pinggang* ramping, rangkanya terbelah menjadi dua *kaki terkangkang* yang bertindak sebagai penstabil arah di bendang Kedah. Mahu bandingkan dengan Wau Bulan atau cara melentur kakinya?`
-          : `${ack}${np}**Wau Kangkang** gets its name from Malay *kangkang* ("straddling wide-legged"). Beneath broad arched *sayap* wings and a pinched *pinggang* waist, the frame splits into two outward-sweeping legs that act like vertical stabilizers in Kedah winds. Curious how it compares to Wau Bulan or how artisans bend both legs symmetrically?`,
+        ms ? `${ack}${np}nama **Wau Kangkang** berasal daripada perkataan Melayu *kangkang* (kaki terbuka lebar). Di bawah *sayap* yang lebar dan *pinggang* ramping, rangkanya terbelah menjadi dua *kaki terkangkang* yang bertindak sebagai penstabil arah di bendang Kedah. Apa lagi tentang bentuk, perbandingan wau, atau pembinaannya yang ingin anda ketahui?`
+          : `${ack}${np}**Wau Kangkang** gets its name from Malay *kangkang* ("straddling wide-legged"). Beneath broad arched *sayap* wings and a pinched *pinggang* waist, the frame splits into two outward-sweeping legs that act like vertical stabilizers in Kedah winds. What else about its silhouette, comparisons, or construction intrigues you?`,
         ['wau_kangkang', 'kangkang_stance', 'sayap_frame'], 'RULE_SEMANTIC_NAME_SILHOUETTE',
       );
     case 'origin_culture':
       return pack(
-        ms ? `${ack}${np}**Wau Kangkang** berakar umbi di **Kedah**, *Jelapang Padi* Malaysia. Selepas *musim menuai*, hembusan kering *Angin Timur* melintasi bendang terbuka di Kota Setar, Kubang Pasu, dan Yan—mengajak penduduk bergotong-royong menaikkan wau sebagai tanda kesyukuran. Mahu ketahui cara merendam buluh atau rahsia *busur* berdengung?`
-          : `${ack}${np}**Wau Kangkang** thrives in **Kedah**, Malaysia’s *Jelapang Padi* rice bowl. After *musim menuai* harvest, dry east monsoon winds (*Angin Timur*) sweep open *bendang* fields across Kota Setar, Kubang Pasu, and Yan, bringing villagers together in *gotong-royong* thanksgiving flights. Would you like to hear how villagers cure bamboo or make the *busur* sing?`,
+        ms ? `${ack}${np}**Wau Kangkang** berakar umbi di **Kedah**, *Jelapang Padi* Malaysia. Selepas *musim menuai*, hembusan kering *Angin Timur* melintasi bendang terbuka di Kota Setar, Kubang Pasu, dan Yan—mengajak penduduk bergotong-royong menaikkan wau sebagai tanda kesyukuran. Apakah perkara tentang cara pembinaan, hiasan, atau penerbangan wau ini yang ingin anda terokai seterusnya?`
+          : `${ack}${np}**Wau Kangkang** thrives in **Kedah**, Malaysia’s *Jelapang Padi* rice bowl. After *musim menuai* harvest, dry east monsoon winds (*Angin Timur*) sweep open *bendang* fields across Kota Setar, Kubang Pasu, and Yan, bringing villagers together in *gotong-royong* thanksgiving flights. What would you like to discover next about how Wau Kangkang is built, decorated, or flown?`,
         ['wau_kangkang', 'kedah_heritage', 'harvest_culture', 'kangkang_stance'], 'RULE_SEMANTIC_ORIGIN_CULTURE',
       );
     case 'craft_bamboo':
       return pack(
-        ms ? `${ack}Tukang Wau Kedah memilih **Buluh Duri** matang untuk tulang belakang serta **Buluh Betong** atau **Buluh Minyak** bagi sayap lentur, ${friend}. Buluh direndam (*merendam*) 1–2 minggu di kolam berlumpur untuk menyingkirkan kanji daripada kumbang *bubuk*, diraut dengan *pisau raut* hingga seimbang di hujung jari, lalu diikat *benang* berlilin tanpa paku. Mahu lihat seni ukiran *sobek* atau cara mengikat *teraju*?`
-          : `${ack}A Kedah *Tukang Wau* picks mature **Buluh Duri** for the spine and supple **Buluh Betong** or **Buluh Minyak** for wings, ${friend}. Strips soak (*merendam*) in muddy pond water for 1–2 weeks to deter *bubuk* beetles, get shaved with a *pisau raut* to fingertip balance, and are lashed with waxed *benang* thread—zero nails. Explore *sobek* paper-cutting or the *teraju* bridle next?`,
+        ms ? `${ack}Tukang Wau Kedah memilih **Buluh Duri** matang untuk tulang belakang serta **Buluh Betong** atau **Buluh Minyak** bagi sayap lentur, ${friend}. Buluh direndam (*merendam*) 1–2 minggu di kolam berlumpur untuk menyingkirkan kanji daripada kumbang *bubuk*, diraut dengan *pisau raut* hingga seimbang di hujung jari, lalu diikat *benang* berlilin tanpa paku. Peringkat pembuatan mana yang ingin anda dalami seterusnya?`
+          : `${ack}A Kedah *Tukang Wau* picks mature **Buluh Duri** for the spine and supple **Buluh Betong** or **Buluh Minyak** for wings, ${friend}. Strips soak (*merendam*) in muddy pond water for 1–2 weeks to deter *bubuk* beetles, get shaved with a *pisau raut* to fingertip balance, and are lashed with waxed *benang* thread—zero nails. Which stage of crafting or rigging would you like to explore next?`,
         ['wau_kangkang', 'buluh_duri', 'sayap_frame', 'teraju_bridle'], 'RULE_SEMANTIC_BAMBOO_CRAFT',
       );
     case 'sobek_decoration':
@@ -189,8 +283,8 @@ export function runExpertInference(
       );
     case 'busur_acoustics':
       return pack(
-        ms ? `${ack}Dengungan merdu di langit datang daripada **busur** di belakang leher wau, ${friend}: sebilah busur buluh merentangkan jalur **daun ibus** yang dirawat. Apabila *Angin Timur* melaluinya, getaran pantas menghasilkan *dengung* nyaring; tukang mengikis tengah jalur untuk melaras nadanya. Ingin tahu cara membaiki busur senyap atau bahagian anatomi lain?`
-          : `${ack}That sky-filling drone (*dengung*) comes from the **busur** bow behind the neck, ${friend}: a curved bamboo arc holding a taut cured **daun ibus** palm strip. Rushing *Angin Timur* wind triggers rapid flutter; masters scrape its center slightly thinner to tune pitch. Want tips on fixing a silent busur or inspecting the rest of the frame?`,
+        ms ? `${ack}Dengungan merdu di langit datang daripada **busur** di belakang leher wau, ${friend}: sebilah busur buluh merentangkan jalur **daun ibus** yang dirawat. Apabila *Angin Timur* melaluinya, getaran pantas menghasilkan *dengung* nyaring; tukang mengikis tengah jalur untuk melaras nadanya. Apa lagi tentang bunyi, anatomi, atau masalah penerbangan wau yang ingin anda tanyakan?`
+          : `${ack}That sky-filling drone (*dengung*) comes from the **busur** bow behind the neck, ${friend}: a curved bamboo arc holding a taut cured **daun ibus** palm strip. Rushing *Angin Timur* wind triggers rapid flutter; masters scrape its center slightly thinner to tune pitch. What else about its sound, anatomy, or flight troubleshooting would you like to ask?`,
         ['wau_kangkang', 'busur_bow', 'harvest_culture'], 'RULE_SEMANTIC_BUSUR_ACOUSTICS',
       );
     case 'wau_comparison':
@@ -211,8 +305,8 @@ export function runExpertInference(
       const cause = ms ? (rule.malayRootCause ?? rule.rootCause) : rule.rootCause;
       const steps = ms ? (rule.malayRemedySteps ?? rule.remedySteps) : rule.remedySteps;
       return pack(
-        ms ? `${ack}Berdasarkan gambaran anda (**${title}**), ${friend}, punca utamanya ialah: ${cause}\n\nLangkah pembaikan bengkel:\n1. ${steps[0]}\n2. ${steps[1]}\n3. ${steps[2] ?? 'Uji dengan tali pendek dalam angin sekata.'}\n\nBeritahu gerak wau selepas dilaras atau semak tab **Flight Doctor** di sebelah!`
-          : `${ack}Based on your symptoms (**${title}**), ${friend}, the root cause is: ${cause}\n\nWorkshop prescription:\n1. ${steps[0]}\n2. ${steps[1]}\n3. ${steps[2] ?? 'Test-fly on a short line in steady wind first.'}\n\nLet me know how she flies after tuning, or check **Flight Doctor** beside us!`,
+        ms ? `${ack}Berdasarkan gambaran anda (**${title}**), ${friend}, punca utamanya ialah: ${cause}\n\nLangkah pembaikan bengkel:\n1. ${steps[0]}\n2. ${steps[1]}\n3. ${steps[2] ?? 'Uji dengan tali pendek dalam angin sekata.'}\n\nCeritakan bagaimana gerak wau selepas dilaras nanti!`
+          : `${ack}Based on your symptoms (**${title}**), ${friend}, the root cause is: ${cause}\n\nWorkshop prescription:\n1. ${steps[0]}\n2. ${steps[1]}\n3. ${steps[2] ?? 'Test-fly on a short line in steady wind first.'}\n\nShare how she flies after tuning!`,
         Array.from(new Set(['wau_kangkang', ...rule.relatedNodeIds])), rule.id, false, rule,
       );
     }

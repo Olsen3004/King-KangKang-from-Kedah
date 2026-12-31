@@ -247,3 +247,76 @@ test('Knowledge Studio datasets provide complete Bahasa Melayu translations', ()
   }
 });
 
+test('common Bahasa Melayu words are not falsely spell-corrected to domain terms', () => {
+  const busurAnalysis = processQuery(
+    'Terangkan bagaimana Busur / Dengung dibuat dan mengapa ia penting pada Wau Kangkang.',
+    false,
+    'ms',
+  );
+  assert.deepEqual(busurAnalysis.spellingCorrections, []);
+
+  const doctorAnalysis = processQuery(
+    'Wau Kangkang saya menghadapi masalah: Busur Senyap atau Kurang Berdengung dalam angin sekata.',
+    false,
+    'ms',
+  );
+  assert.deepEqual(doctorAnalysis.spellingCorrections, []);
+});
+
+test('all English and Bahasa Melayu bot replies avoid Yes/No and dual-option choice questions', () => {
+  const now = new Date('2026-11-15T10:30:00');
+  const bannedYesNoStart = /(?:^|[—:,]\s*)(may i|would you like|do you|did you|are you|is it|can i|shall we|want to|curious (?:how|if|whether|about)|boleh saya|adakah|mahu\b|ingin\b)\b/i;
+  const checkReply = (label: string, text: string) => {
+    const questions = text.split(/(?<=[.!?])\s+/).filter((s) => s.includes('?'));
+    for (const q of questions) {
+      assert.ok(!bannedYesNoStart.test(q.trim()), `[${label}] contains Yes/No question starter: ${q}`);
+      assert.ok(
+        !/\b(either|whether)\b.*\b(or|atau)\b/i.test(q),
+        `[${label}] offers dual-option choice: ${q}`,
+      );
+      assert.ok(
+        !/\bor\b[^?]{1,40}\?$/i.test(q) || /\bwhat\b|\bwhich\b|\bhow\b|\bapa\b|\bapakah\b|\bbahagian\b|\bperingkat\b|\bperincian\b/i.test(q),
+        `[${label}] ends in binary choice question: ${q}`,
+      );
+    }
+  };
+
+  for (const lang of ['en', 'ms'] as const) {
+    checkReply(`init-${lang}`, createInitialGreetingMessage(null, now, lang).text);
+    checkReply(`returning-${lang}`, createInitialGreetingMessage('Aiman', now, lang).text);
+    const queries = [
+      lang === 'ms' ? 'Nama saya Aiman' : 'My name is Aiman',
+      lang === 'ms' ? 'Apa itu Wau Kangkang?' : 'What is Wau Kangkang?',
+      lang === 'ms' ? 'Kenapa dipanggil Wau Kangkang?' : 'Why is it called Wau Kangkang?',
+      lang === 'ms' ? 'Bagaimana merendam buluh duri?' : 'How do you cure bamboo?',
+      lang === 'ms' ? 'Cerita seni ukiran sobek' : 'Tell me about sobek carving',
+      lang === 'ms' ? 'Bagaimana busur berbunyi?' : 'How does the busur hum?',
+      lang === 'ms' ? 'Beza Wau Kangkang dan Wau Bulan' : 'Compare Wau Kangkang and Wau Bulan',
+      lang === 'ms' ? 'Anatomi Wau Kangkang' : 'Wau Kangkang anatomy',
+      lang === 'ms' ? 'Wau saya berpusing' : 'My kite keeps spinning',
+      lang === 'ms' ? 'Siapa awak?' : 'Who are you?',
+      lang === 'ms' ? 'Berapa harga wau?' : 'How much is one Wau Kangkang?',
+    ];
+    for (const q of queries) {
+      checkReply(`${lang}:${q}`, runExpertInference(q, 'Aiman', false, now, undefined, lang).replyText);
+    }
+    const intro = runExpertInference(lang === 'ms' ? 'Nama saya Aiman' : 'My name is Aiman', null, true, now, undefined, lang);
+    for (const ref of lang === 'ms' ? ['yang pertama', 'yang kedua', 'kedua-duanya'] : ['the former', 'the latter', 'both']) {
+      checkReply(`${lang}:followup:${ref}`, runExpertInference(ref, 'Aiman', false, now, { ruleFired: intro.ruleFired, text: intro.replyText }, lang).replyText);
+    }
+  }
+});
+
+test('bot replies attach valid clickable quick-reply choices in both EN and BM', () => {
+  const now = new Date('2026-11-15T10:30:00');
+  for (const lang of ['en', 'ms'] as const) {
+    const init = createInitialGreetingMessage(null, now, lang);
+    assert.ok(init.choices.length >= 2);
+    for (const ch of init.choices) {
+      const follow = runExpertInference(ch.prompt, null, true, now, { ruleFired: init.ruleFired, text: init.text }, lang);
+      assert.notEqual(follow.analysis.detectedIntent, 'off_topic', `Choice "${ch.label}" (${ch.prompt}) fell into off_topic`);
+      assert.ok(follow.choices.length >= 2);
+      assert.equal(follow.updatedUserName, null, `Choice "${ch.label}" should not accidentally register a visitor name`);
+    }
+  }
+});

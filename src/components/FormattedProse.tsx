@@ -3,7 +3,7 @@ import { isTrailingPunctuationOnly, parseProseBlocks, TextSpan } from '../utils/
 
 function wrapSpan(span: TextSpan, key: string, content: React.ReactNode) {
   if (span.kind === 'bold') return <strong key={key} className="font-semibold text-[#1C1917]">{content}</strong>;
-  if (span.kind === 'italic') return <em key={key} className="italic text-[#44403C]">{content}</em>;
+  if (span.kind === 'italic') return <em key={key} className="italic pr-0.5 text-[#44403C]">{content}</em>;
   return <React.Fragment key={key}>{content}</React.Fragment>;
 }
 

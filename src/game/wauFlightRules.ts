@@ -16,7 +16,7 @@ export interface InputState { upHeld: boolean; downHeld: boolean; pulseJustPress
 export interface SimulationSnapshot {
   phase: GamePhase; score: number; bestScore: number; distance: number; targetDistance: number;
   integrity: number; maxIntegrity: number; streak: number; busurCooldown: number;
-  busurMaxCooldown: number; elapsedSeconds: number; phaseLabel: string;
+  busurMaxCooldown: number; elapsedSeconds: number; phaseLabel: string; phaseLabelMs: string;
 }
 export interface WauGameState {
   phase: GamePhase; width: number; height: number; kiteX: number; kiteY: number; kiteVy: number; kiteTilt: number;
@@ -71,9 +71,9 @@ export function resetForNewRun(s: WauGameState): void {
 }
 
 export function getDifficultyProfile(distance: number) {
-  if (distance < 500) return { scrollSpeed: 245, spawnInterval: 1.55, phaseLabel: 'Morning Breeze', hawkChance: 0.2, trellisChance: 0.2 };
-  if (distance < 1000) return { scrollSpeed: 305, spawnInterval: 1.2, phaseLabel: 'Angin Timur Surge', hawkChance: 0.34, trellisChance: 0.28 };
-  return { scrollSpeed: 365, spawnInterval: 0.92, phaseLabel: 'Harvest Monsoon Peak', hawkChance: 0.42, trellisChance: 0.3 };
+  if (distance < 500) return { scrollSpeed: 245, spawnInterval: 1.55, phaseLabel: 'Morning Breeze', phaseLabelMs: 'Bayu Pagi', hawkChance: 0.2, trellisChance: 0.2 };
+  if (distance < 1000) return { scrollSpeed: 305, spawnInterval: 1.2, phaseLabel: 'Angin Timur Surge', phaseLabelMs: 'Gelombang Angin Timur', hawkChance: 0.34, trellisChance: 0.28 };
+  return { scrollSpeed: 365, spawnInterval: 0.92, phaseLabel: 'Harvest Monsoon Peak', phaseLabelMs: 'Puncak Monsun Menuai', hawkChance: 0.42, trellisChance: 0.3 };
 }
 
 export function emitParticle(
@@ -229,10 +229,11 @@ export function stepSimulation(s: WauGameState, rawDt: number, input: InputState
 }
 
 export function getSnapshot(s: WauGameState): SimulationSnapshot {
+  const diff = getDifficultyProfile(s.distance);
   return {
     phase: s.phase, score: Math.round(s.score), bestScore: Math.round(Math.max(s.bestScore, s.score)),
     distance: Math.round(s.distance), targetDistance: s.targetDistance, integrity: s.integrity, maxIntegrity: s.maxIntegrity,
     streak: s.streak, busurCooldown: Number(s.busurCooldown.toFixed(1)), busurMaxCooldown: s.busurMaxCooldown,
-    elapsedSeconds: Math.round(s.elapsedSeconds), phaseLabel: getDifficultyProfile(s.distance).phaseLabel,
+    elapsedSeconds: Math.round(s.elapsedSeconds), phaseLabel: diff.phaseLabel, phaseLabelMs: diff.phaseLabelMs,
   };
 }

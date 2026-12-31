@@ -1,10 +1,4 @@
-import { computeMouthOpenFromRms, createPcmBytesDecoder } from './speechHelpers';
-import {
-  alignStreamingPrefixToPcm,
-  alignWordTimingsToPcm,
-  findWordIndexByTime,
-  sliceWordsForSpeech,
-} from './speechSync';
+import { computeMouthOpenFromRms, createPcmBytesDecoder, sanitizeTextForSpeech } from './speechHelpers';
 
 const TTS_SAMPLE_RATE = 24000;
 const TTS_MAX_CHARS = 1200;
@@ -14,7 +8,6 @@ export interface SpeakCallbacks {
   onLoading?: () => void;
   onStart: () => void;
   onLevel: (level: number) => void;
-  onWordIndex?: (wordIndex: number) => void;
   onAutoplayBlocked?: () => void;
   onUnavailable?: () => void;
   onEnd: () => void;
@@ -155,13 +148,13 @@ class KingVoiceAudioEngine {
 
   public async prefetch(rawText: string, language: 'en' | 'ms' = 'en'): Promise<void> {
     if (typeof window === 'undefined') return;
-    const slice = sliceWordsForSpeech(rawText, TTS_MAX_CHARS).spokenText;
-    const key = `${language}:${slice}`;
-    if (!slice || this.pcmCache.has(key) || this.inflightPrefetch.has(key)) return;
+    const cleanText = sanitizeTextForSpeech(rawText, TTS_MAX_CHARS);
+    const key = `${language}:${cleanText}`;
+    if (!cleanText || this.pcmCache.has(key) || this.inflightPrefetch.has(key)) return;
 
     const job = (async () => {
       try {
-        const full = await this.readNdjsonPcmStream(slice, language, undefined, () => {});
+        const full = await this.readNdjsonPcmStream(cleanText, language, undefined, () => {});
         if (full) this.cachePcm(key, full);
         return full;
       } catch {
@@ -192,9 +185,9 @@ class KingVoiceAudioEngine {
     this.stop();
     const myToken = this.token;
     const language: 'en' | 'ms' = options?.language === 'ms' ? 'ms' : 'en';
-    const { words, spokenText, timings } = sliceWordsForSpeech(rawText, TTS_MAX_CHARS);
-    const cacheKey = `${language}:${spokenText}`;
-    if (!spokenText || words.length === 0) { callbacks.onEnd(); return; }
+    const cleanText = sanitizeTextForSpeech(rawText, TTS_MAX_CHARS);
+    const cacheKey = `${language}:${cleanText}`;
+    if (!cleanText) { callbacks.onEnd(); return; }
 
     const ctx = this.ensureContext();
     if (options?.autoplay) {
@@ -210,71 +203,46 @@ class KingVoiceAudioEngine {
     }
 
     const cached = this.pcmCache.get(cacheKey);
-    if (cached && this.playBuffered(cached, words, myToken, callbacks)) return;
+    if (cached && this.playBuffered(cached, myToken, callbacks)) return;
 
     callbacks.onLoading?.();
     const inflight = this.inflightPrefetch.get(cacheKey);
     if (inflight) {
       const awaited = await Promise.race([inflight, new Promise<null>((r) => setTimeout(() => r(null), 28000))]);
       if (myToken !== this.token) return;
-      if (awaited && this.playBuffered(awaited, words, myToken, callbacks)) return;
+      if (awaited && this.playBuffered(awaited, myToken, callbacks)) return;
     }
 
-    if (await this.streamAndPlay(cacheKey, spokenText, language, words, timings, myToken, callbacks)) return;
+    if (await this.streamAndPlay(cacheKey, cleanText, language, myToken, callbacks)) return;
     if (myToken !== this.token) return;
     callbacks.onLevel(0);
-    callbacks.onWordIndex?.(-1);
     (callbacks.onUnavailable ?? callbacks.onEnd)();
   }
 
-  private createVisualLoop(
+  private startLevelLoop(
     analyser: AnalyserNode,
     myToken: number,
     callbacks: SpeakCallbacks,
-    getWordIdx: () => number,
     shouldFinish: () => boolean,
     onFinish: () => void,
   ) {
     const data = new Uint8Array(analyser.frequencyBinCount);
-    let lastIdx = -1;
-    const emitWord = (idx: number) => {
-      // Strictly monotonic during an utterance unless stopped/restarted
-      const clamped = lastIdx >= 0 && idx < lastIdx ? lastIdx : idx;
-      if (clamped !== lastIdx) { lastIdx = clamped; callbacks.onWordIndex?.(clamped); }
-    };
-    emitWord(0);
-
     const tick = () => {
       if (myToken !== this.token) return;
       analyser.getByteTimeDomainData(data);
       let sum = 0;
       for (let i = 0; i < data.length; i++) { const n = (data[i] - 128) / 128; sum += n * n; }
       callbacks.onLevel(computeMouthOpenFromRms(Math.sqrt(sum / data.length)));
-      emitWord(getWordIdx());
       if (shouldFinish()) { onFinish(); return; }
       this.rafId = window.requestAnimationFrame(tick);
     };
     this.rafId = window.requestAnimationFrame(tick);
   }
 
-  /** Hardware DAC-synced playback position when supported by browser, else low-latency fallback. */
-  private getOutputContextTime(ctx: AudioContext): number {
-    const outLat = (ctx as AudioContext & { outputLatency?: number }).outputLatency ?? 0;
-    const fallbackLat = Math.max(0, Math.min(0.22, (ctx.baseLatency || 0) + (Number.isFinite(outLat) ? outLat : 0)));
-    if (typeof ctx.getOutputTimestamp === 'function') {
-      const ts = ctx.getOutputTimestamp();
-      if (typeof ts?.contextTime === 'number' && Number.isFinite(ts.contextTime) && ts.contextTime > 0 && Math.abs(ctx.currentTime - ts.contextTime) <= 0.35) {
-        return ts.contextTime;
-      }
-    }
-    return ctx.currentTime - fallbackLat;
-  }
-
-  private playBuffered(samples: Float32Array, words: string[], myToken: number, callbacks: SpeakCallbacks): boolean {
+  private playBuffered(samples: Float32Array, myToken: number, callbacks: SpeakCallbacks): boolean {
     const ctx = this.ensureContext();
     if (!ctx) return false;
     try {
-      const aligned = alignWordTimingsToPcm(words, samples, TTS_SAMPLE_RATE);
       const buffer = ctx.createBuffer(1, samples.length, TTS_SAMPLE_RATE);
       buffer.getChannelData(0).set(samples);
       const src = ctx.createBufferSource();
@@ -285,7 +253,6 @@ class KingVoiceAudioEngine {
       analyser.connect(ctx.destination);
       this.activeSources.push(src);
 
-      const startAt = ctx.currentTime + 0.01;
       callbacks.onStart();
       let ended = false;
       const finish = () => {
@@ -293,20 +260,22 @@ class KingVoiceAudioEngine {
         ended = true;
         this.activeSources = [];
         if (this.rafId !== null) { cancelAnimationFrame(this.rafId); this.rafId = null; }
-        callbacks.onLevel(0); callbacks.onWordIndex?.(-1); callbacks.onEnd();
+        callbacks.onLevel(0);
+        callbacks.onEnd();
       };
-      this.createVisualLoop(analyser, myToken, callbacks,
-        () => findWordIndexByTime(aligned, Math.max(0, this.getOutputContextTime(ctx) - startAt)),
-        () => false, finish);
+      this.startLevelLoop(analyser, myToken, callbacks, () => false, finish);
       src.onended = finish;
-      src.start(startAt);
+      src.start(ctx.currentTime + 0.01);
       return true;
     } catch { return false; }
   }
 
   private async streamAndPlay(
-    cacheKey: string, spokenText: string, language: 'en' | 'ms', words: string[],
-    initialTimings: ReturnType<typeof sliceWordsForSpeech>['timings'], myToken: number, callbacks: SpeakCallbacks,
+    cacheKey: string,
+    spokenText: string,
+    language: 'en' | 'ms',
+    myToken: number,
+    callbacks: SpeakCallbacks,
   ): Promise<boolean> {
     const ctx = this.ensureContext();
     if (!ctx) return false;
@@ -325,25 +294,20 @@ class KingVoiceAudioEngine {
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
       analyser.connect(ctx.destination);
-      let originTime = 0, nextPlay = 0, schedDur = 0, streamDone = false, started = false, finished = false;
-      let activeTimings = initialTimings;
-      const receivedChunks: Float32Array[] = [];
-      let totalReceived = 0;
-      let lastAlignedSamples = 0;
+      let nextPlay = 0, streamDone = false, started = false, finished = false;
 
       const finish = () => {
         if (finished || myToken !== this.token) return;
         finished = true;
         this.activeSources = [];
         if (this.rafId !== null) { cancelAnimationFrame(this.rafId); this.rafId = null; }
-        callbacks.onLevel(0); callbacks.onWordIndex?.(-1); callbacks.onEnd();
+        callbacks.onLevel(0);
+        callbacks.onEnd();
       };
 
       const full = await this.readNdjsonPcmStream(spokenText, language, ctrl.signal, (samples) => {
         if (myToken !== this.token) return;
         if (!gotFirst) { gotFirst = true; clearInterval(stall); }
-        receivedChunks.push(samples);
-        totalReceived += samples.length;
 
         const buf = ctx.createBuffer(1, samples.length, TTS_SAMPLE_RATE);
         buf.getChannelData(0).set(samples);
@@ -354,16 +318,11 @@ class KingVoiceAudioEngine {
         if (!started) {
           started = true;
           if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
-          originTime = ctx.currentTime + 0.02;
-          nextPlay = originTime;
+          nextPlay = ctx.currentTime + 0.02;
           callbacks.onStart();
-          this.createVisualLoop(analyser, myToken, callbacks, () => {
-            const raw = Math.max(0, this.getOutputContextTime(ctx) - originTime);
-            return findWordIndexByTime(activeTimings, streamDone ? raw : Math.min(raw, schedDur));
-          }, () => streamDone && this.activeSources.length === 0, finish);
+          this.startLevelLoop(analyser, myToken, callbacks, () => streamDone && this.activeSources.length === 0, finish);
         } else {
-          const clamped = Math.max(nextPlay, ctx.currentTime + 0.008);
-          if (clamped > nextPlay) { originTime += clamped - nextPlay; nextPlay = clamped; }
+          nextPlay = Math.max(nextPlay, ctx.currentTime + 0.008);
         }
 
         this.activeSources.push(src);
@@ -374,20 +333,12 @@ class KingVoiceAudioEngine {
         };
         src.start(nextPlay);
         nextPlay += samples.length / TTS_SAMPLE_RATE;
-        schedDur += samples.length / TTS_SAMPLE_RATE;
-
-        // Progressive real-time alignment every >= 0.35s of new audio received
-        if (totalReceived - lastAlignedSamples >= 8400) {
-          lastAlignedSamples = totalReceived;
-          activeTimings = alignStreamingPrefixToPcm(words, concatFloats(receivedChunks), TTS_SAMPLE_RATE, false);
-        }
       }, () => { lastAct = Date.now(); });
 
       clearInterval(stall);
       streamDone = true;
       if (!started || !full) return false;
       this.cachePcm(cacheKey, full);
-      activeTimings = alignWordTimingsToPcm(words, full, TTS_SAMPLE_RATE);
       if (this.activeSources.length === 0) finish();
       return true;
     } catch {

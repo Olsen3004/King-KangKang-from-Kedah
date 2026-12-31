@@ -1,3 +1,21 @@
+export type SpeechLanguage = 'en' | 'ms';
+
+export interface SpeechAnchor {
+  wordIndex: number;
+  sampleOffset: number;
+}
+
+export interface AlignOptions {
+  language?: SpeechLanguage;
+  anchors?: SpeechAnchor[];
+}
+
+export interface WordPlaybackState {
+  index: number;
+  progress: number;
+  inPause: boolean;
+}
+
 export interface WordTiming {
   index: number;
   word: string;
@@ -7,6 +25,7 @@ export interface WordTiming {
   endFrac: number;
   startSec?: number;
   endSec?: number;
+  voicedEndSec?: number;
   syllableWeight: number;
 }
 
@@ -20,28 +39,55 @@ export interface ProseBlock {
   lines: TextSpan[][];
 }
 
-// Calibrated to Gemini Charon natural articulation rate (~2.68 weighted units/sec)
-const WEIGHTS_PER_SEC = 2.68;
+// Calibrated to Gemini Charon natural articulation rate (weighted units/sec)
+const WEIGHTS_PER_SEC: Record<SpeechLanguage, number> = {
+  en: 2.68,
+  ms: 3.12,
+};
 
-function countPartSyllables(raw: string): number {
+// Common Malay domain words spoken with clear CV syllables even inside English replies
+const MALAY_LOAN_SYLLABLES: Record<string, number> = {
+  wau: 1, kangkang: 2, kedah: 2, busur: 2, buluh: 2, sobek: 2, teraju: 3,
+  padi: 2, angin: 2, timur: 2, menuai: 3, musim: 2, bendang: 2, tukang: 2,
+  awan: 2, larat: 2, gotong: 2, royong: 2, duri: 2, betong: 2, ibus: 2,
+  bubuk: 2, pisau: 2, raut: 2, jelapang: 3, kepala: 3, sayap: 2, pinggang: 2,
+  ukiran: 3, kaki: 2, kertas: 2, daun: 2, layang: 2, kubang: 2, pasu: 2, yan: 1,
+};
+
+function countMalayPartSyllables(raw: string): number {
   if (/^\d+$/.test(raw)) return Math.max(1, raw.length >= 4 ? 4 : raw.length);
   const cleaned = raw.toLowerCase().replace(/[^a-z\u00C0-\u024F]/g, '');
   if (!cleaned) return 1;
+  // Malay vowel nuclei: diphthongs ai/au/oi at end behave as 1 beat, internal vowel pairs mostly 2
+  const normalized = cleaned.replace(/(?:ai|au|oi)$/g, 'a');
+  const vowels = normalized.match(/[aeiou\u00C0-\u024F]/g);
+  return Math.max(1, vowels?.length ?? 1);
+}
+
+function countEnglishPartSyllables(raw: string): number {
+  if (/^\d+$/.test(raw)) return Math.max(1, raw.length >= 4 ? 4 : raw.length);
+  const cleaned = raw.toLowerCase().replace(/[^a-z\u00C0-\u024F]/g, '');
+  if (!cleaned) return 1;
+  if (MALAY_LOAN_SYLLABLES[cleaned] !== undefined) return MALAY_LOAN_SYLLABLES[cleaned];
   if (cleaned.length <= 3) return 1;
   const trimmed = cleaned.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '').replace(/^y/, '');
   return Math.max(1, trimmed.match(/[aeiouy\u00C0-\u024F]{1,2}/g)?.length ?? 1);
 }
 
-export function countWordSyllables(raw: string): number {
+export function countWordSyllables(raw: string, language: SpeechLanguage = 'en'): number {
   const parts = raw.split(/[—–\-\/]+/).filter(Boolean);
-  if (parts.length <= 1) return countPartSyllables(raw);
-  return parts.reduce((sum, p) => sum + countPartSyllables(p), 0);
+  const counter = language === 'ms' ? countMalayPartSyllables : countEnglishPartSyllables;
+  if (parts.length <= 1) return counter(raw);
+  return parts.reduce((sum, p) => sum + counter(p), 0);
 }
 
-function wordWeight(word: string, includePauses = false): number {
-  const chars = word.replace(/[^a-zA-Z0-9\u00C0-\u024F]/g, '').length;
+function wordWeight(word: string, includePauses = false, language: SpeechLanguage = 'en'): number {
+  const cleaned = word.replace(/[^a-zA-Z0-9\u00C0-\u024F]/g, '');
+  const chars = cleaned.length;
   const hasInternalBreak = /[—–\/]/.test(word) ? 0.55 : word.includes('-') ? 0.25 : 0;
-  let w = countWordSyllables(word) * 1.35 + chars * 0.16 + hasInternalBreak;
+  // Unvoiced sibilants/plosives add slight crisp onset duration in natural speech
+  const consonantTailBonus = /[stkpchf]$/i.test(cleaned) ? 0.12 : 0;
+  let w = countWordSyllables(word, language) * (language === 'ms' ? 1.28 : 1.35) + chars * 0.15 + hasInternalBreak + consonantTailBonus;
   if (includePauses) {
     if (/[.!?]["')\]]*$/.test(word)) w += 1.65;
     else if (/[,;:—–]["')\]]*$/.test(word)) w += 0.9;
@@ -49,18 +95,18 @@ function wordWeight(word: string, includePauses = false): number {
   return w;
 }
 
-export function estimateSpeechDurationSeconds(words: string[]): number {
+export function estimateSpeechDurationSeconds(words: string[], language: SpeechLanguage = 'en'): number {
   if (words.length === 0) return 0;
-  return Math.max(0.45, words.reduce((s, w) => s + wordWeight(w, true), 0) / WEIGHTS_PER_SEC);
+  return Math.max(0.45, words.reduce((s, w) => s + wordWeight(w, true, language), 0) / WEIGHTS_PER_SEC[language]);
 }
 
-export function buildWordTimings(rawText: string) {
+export function buildWordTimings(rawText: string, language: SpeechLanguage = 'en') {
   const words = extractSpeakableWords(rawText);
   if (words.length === 0) return { words: [], spokenText: '', timings: [], estimatedDurationSec: 0 };
 
-  const weights = words.map((w) => wordWeight(w, true));
+  const weights = words.map((w) => wordWeight(w, true, language));
   const totalW = weights.reduce((a, b) => a + b, 0) || 1;
-  const estimatedDurationSec = estimateSpeechDurationSeconds(words);
+  const estimatedDurationSec = estimateSpeechDurationSeconds(words, language);
   let acc = 0;
   let charCursor = 0;
 
@@ -71,6 +117,8 @@ export function buildWordTimings(rawText: string) {
     const charStart = charCursor;
     const charEnd = charStart + word.length;
     charCursor = charEnd + 1;
+    const startSec = startFrac * estimatedDurationSec;
+    const endSec = endFrac * estimatedDurationSec;
     return {
       index,
       word,
@@ -78,9 +126,10 @@ export function buildWordTimings(rawText: string) {
       charEnd,
       startFrac,
       endFrac,
-      startSec: startFrac * estimatedDurationSec,
-      endSec: endFrac * estimatedDurationSec,
-      syllableWeight: wordWeight(word, false),
+      startSec,
+      endSec,
+      voicedEndSec: endSec,
+      syllableWeight: wordWeight(word, false, language),
     };
   });
 
@@ -88,30 +137,31 @@ export function buildWordTimings(rawText: string) {
 }
 
 /** Ensures the exact subset of words spoken by TTS matches client-side timings 1:1 with zero length drift. */
-export function sliceWordsForSpeech(rawText: string, maxChars = 1200) {
-  const built = buildWordTimings(rawText);
+export function sliceWordsForSpeech(rawText: string, maxChars = 1200, language: SpeechLanguage = 'en') {
+  const built = buildWordTimings(rawText, language);
   if (built.spokenText.length <= maxChars || built.timings.length === 0) return built;
 
   let cutIdx = built.timings.length;
   for (let i = 0; i < built.timings.length; i++) {
     if (built.timings[i].charEnd > maxChars) { cutIdx = Math.max(1, i); break; }
   }
-  // Prefer snapping back to last complete sentence if past 55% of budget
   for (let i = cutIdx - 1; i >= Math.floor(cutIdx * 0.55); i--) {
     if (/[.!?]["')\]]*$/.test(built.timings[i].word)) { cutIdx = i + 1; break; }
   }
 
   const words = built.words.slice(0, cutIdx);
   const spokenText = words.join(' ');
-  const weights = words.map((w) => wordWeight(w, true));
+  const weights = words.map((w) => wordWeight(w, true, language));
   const totalW = weights.reduce((a, b) => a + b, 0) || 1;
-  const estimatedDurationSec = estimateSpeechDurationSeconds(words);
+  const estimatedDurationSec = estimateSpeechDurationSeconds(words, language);
   let acc = 0;
   const timings: WordTiming[] = built.timings.slice(0, cutIdx).map((t, i) => {
     const startFrac = acc / totalW;
     acc += weights[i];
     const endFrac = acc / totalW;
-    return { ...t, startFrac, endFrac, startSec: startFrac * estimatedDurationSec, endSec: endFrac * estimatedDurationSec };
+    const startSec = startFrac * estimatedDurationSec;
+    const endSec = endFrac * estimatedDurationSec;
+    return { ...t, startFrac, endFrac, startSec, endSec, voicedEndSec: endSec };
   });
   return { words, spokenText, timings, estimatedDurationSec };
 }
@@ -120,6 +170,8 @@ interface AcousticFeatures {
   frameSec: number;
   numFrames: number;
   rms: Float32Array;
+  flux: Float32Array;
+  zcr: Float32Array;
   voiced: Uint8Array;
   cumV: Int32Array;
   firstV: number;
@@ -127,17 +179,32 @@ interface AcousticFeatures {
   gaps: Array<{ startFrame: number; endFrame: number; dur: number; frac: number }>;
 }
 
+/** Multi-feature 5ms speech envelope: vocal RMS + positive log-energy spectral flux + zero-crossing rate. */
 function extractAcousticFeatures(samples: Float32Array, sampleRate: number): AcousticFeatures {
-  const frameLen = Math.max(1, Math.round(sampleRate * 0.005)); // 5ms resolution
+  const frameLen = Math.max(1, Math.round(sampleRate * 0.005)); // 5ms hop
   const frameSec = frameLen / sampleRate;
   const numFrames = Math.floor(samples.length / frameLen);
   const rms = new Float32Array(numFrames);
+  const zcr = new Float32Array(numFrames);
+  const flux = new Float32Array(numFrames);
+  const logE = new Float32Array(numFrames);
 
   for (let f = 0; f < numFrames; f++) {
     let sum = 0;
+    let crossings = 0;
     const base = f * frameLen;
-    for (let j = 0; j < frameLen; j++) sum += samples[base + j] * samples[base + j];
-    rms[f] = Math.sqrt(sum / frameLen);
+    let prev = samples[base];
+    for (let j = 0; j < frameLen; j++) {
+      const s = samples[base + j];
+      sum += s * s;
+      if ((s >= 0 && prev < 0) || (s < 0 && prev >= 0)) crossings++;
+      prev = s;
+    }
+    const r = Math.sqrt(sum / frameLen);
+    rms[f] = r;
+    zcr[f] = crossings / frameLen;
+    logE[f] = Math.log(r + 1e-4);
+    if (f > 0) flux[f] = Math.max(0, logE[f] - logE[f - 1]);
   }
 
   // Adaptive threshold calibrated from utterance noise floor & 90th-percentile peak
@@ -145,9 +212,13 @@ function extractAcousticFeatures(samples: Float32Array, sampleRate: number): Aco
   const noiseFloor = sorted[Math.floor(numFrames * 0.1)] ?? 0;
   const peakRms = sorted[Math.floor(numFrames * 0.9)] ?? 0.2;
   const vThresh = Math.max(0.008, Math.min(0.035, Math.max(noiseFloor * 2.2, peakRms * 0.055)));
+  const cThresh = vThresh * 0.48;
 
   const voiced = new Uint8Array(numFrames);
-  for (let f = 0; f < numFrames; f++) voiced[f] = rms[f] > vThresh ? 1 : 0;
+  for (let f = 0; f < numFrames; f++) {
+    // High-ZCR quiet frames capture unvoiced sibilants/stops (s, t, k, f, h) attached to words
+    voiced[f] = rms[f] > vThresh || (rms[f] > cThresh && zcr[f] > 0.22) ? 1 : 0;
+  }
 
   // Bridge short stop-consonant closures <= 30ms (6 frames)
   for (let f = 0; f < numFrames; f++) {
@@ -181,24 +252,24 @@ function extractAcousticFeatures(samples: Float32Array, sampleRate: number): Aco
     }
   }
 
-  return { frameSec, numFrames, rms, voiced, cumV, firstV, lastV, gaps };
+  return { frameSec, numFrames, rms, flux, zcr, voiced, cumV, firstV, lastV, gaps };
 }
 
-/** Sub-clause Viterbi DP: snaps internal word boundaries onto real acoustic RMS valleys & rising onsets. */
+/** Sub-clause Viterbi DP: snaps word boundaries onto real acoustic energy valleys + rising spectral-flux/ZCR onsets. */
 function alignClauseWordsByValleys(
-  words: string[], w0: number, w1: number, f0: number, f1: number, feat: AcousticFeatures,
+  words: string[], w0: number, w1: number, f0: number, f1: number, feat: AcousticFeatures, language: SpeechLanguage,
 ): Float64Array {
   const count = w1 - w0 + 1;
-  const bounds = new Float64Array(count + 1); // frame index for boundary 0..count
+  const bounds = new Float64Array(count + 1);
   bounds[0] = f0;
   bounds[count] = f1;
   if (count <= 1 || f1 - f0 <= count * 3) {
     let wSum = 0;
-    for (let i = w0; i <= w1; i++) wSum += wordWeight(words[i]);
+    for (let i = w0; i <= w1; i++) wSum += wordWeight(words[i], false, language);
     wSum = wSum || 1;
     let acc = 0;
     for (let i = 1; i < count; i++) {
-      acc += wordWeight(words[w0 + i - 1]);
+      acc += wordWeight(words[w0 + i - 1], false, language);
       bounds[i] = f0 + (acc / wSum) * (f1 - f0);
     }
     return bounds;
@@ -208,10 +279,9 @@ function alignClauseWordsByValleys(
   const spanV = Math.max(1, feat.cumV[f1] - baseV);
   const wWeights = new Float64Array(count);
   let totalW = 0;
-  for (let i = 0; i < count; i++) { wWeights[i] = wordWeight(words[w0 + i]); totalW += wWeights[i]; }
+  for (let i = 0; i < count; i++) { wWeights[i] = wordWeight(words[w0 + i], false, language); totalW += wWeights[i]; }
   totalW = totalW || 1;
 
-  // Prior expected frame per boundary using voiced frames
   const prior = new Int32Array(count + 1);
   prior[0] = f0; prior[count] = f1;
   let accW = 0, cur = f0;
@@ -222,13 +292,15 @@ function alignClauseWordsByValleys(
     prior[i] = Math.max(f0 + i * 2, Math.min(f1 - (count - i) * 2, cur));
   }
 
-  // Smooth RMS locally and compute normalized local peak for valley scoring
   let localPeak = 0.02;
-  for (let f = f0; f < f1; f++) if (feat.rms[f] > localPeak) localPeak = feat.rms[f];
+  let peakFlux = 0.25;
+  for (let f = f0; f < f1; f++) {
+    if (feat.rms[f] > localPeak) localPeak = feat.rms[f];
+    if (feat.flux[f] > peakFlux) peakFlux = feat.flux[f];
+  }
   const span = f1 - f0;
-  const searchRadius = Math.max(10, Math.min(48, Math.round(span * 0.2)));
+  const searchRadius = Math.max(10, Math.min(52, Math.round(span * 0.22)));
 
-  // DP over candidates inside search window for each boundary 1..count-1
   const cands: number[][] = [[]];
   for (let i = 1; i < count; i++) {
     const lo = Math.max(f0 + 3, prior[i] - searchRadius);
@@ -238,12 +310,21 @@ function alignClauseWordsByValleys(
     cands.push(arr.length ? arr : [prior[i]]);
   }
 
-  let prevCost = cands[1].map((f) => {
+  const boundaryScore = (i: number, f: number) => {
     const normRms = Math.min(feat.rms[f], feat.rms[Math.max(f0, f - 1)]) / localPeak;
-    const onset = Math.max(0, feat.rms[Math.min(f1 - 1, f + 2)] - feat.rms[f]) / localPeak;
-    const dev = (f - prior[1]) / Math.max(1, searchRadius);
-    return normRms * 1.15 - onset * 0.35 + dev * dev * 0.45;
-  });
+    const lookFlux = Math.max(
+      feat.flux[f],
+      feat.flux[Math.min(f1 - 1, f + 1)],
+      feat.flux[Math.min(f1 - 1, f + 2)],
+    ) / peakFlux;
+    const nextWord = words[w0 + i].replace(/^[^a-zA-Z0-9]+/, '');
+    const startsUnvoiced = /^[stkpchf]/i.test(nextWord);
+    const zcrCue = startsUnvoiced ? Math.min(1, feat.zcr[Math.min(f1 - 1, f + 1)] * 2.2) * 0.28 : 0;
+    const dev = (f - prior[i]) / Math.max(1, searchRadius);
+    return normRms * 1.12 - lookFlux * 0.52 - zcrCue + dev * dev * 0.42;
+  };
+
+  let prevCost = cands[1].map((f) => boundaryScore(1, f));
   const back: Int32Array[] = [new Int32Array(0), new Int32Array(cands[1].length)];
 
   for (let i = 2; i < count; i++) {
@@ -251,14 +332,11 @@ function alignClauseWordsByValleys(
     const prev = cands[i - 1];
     const nextCost = new Array<number>(curr.length);
     const bp = new Int32Array(curr.length);
-    const minWordFrames = Math.max(3, Math.round((wWeights[i - 1] / totalW) * span * 0.38));
+    const minWordFrames = Math.max(3, Math.round((wWeights[i - 1] / totalW) * span * 0.36));
 
     for (let ci = 0; ci < curr.length; ci++) {
       const f = curr[ci];
-      const normRms = Math.min(feat.rms[f], feat.rms[Math.max(f0, f - 1)]) / localPeak;
-      const onset = Math.max(0, feat.rms[Math.min(f1 - 1, f + 2)] - feat.rms[f]) / localPeak;
-      const dev = (f - prior[i]) / Math.max(1, searchRadius);
-      const emit = normRms * 1.15 - onset * 0.35 + dev * dev * 0.45;
+      const emit = boundaryScore(i, f);
 
       let best = Infinity, bestPi = 0;
       for (let pi = 0; pi < prev.length; pi++) {
@@ -285,13 +363,17 @@ function alignClauseWordsByValleys(
   return bounds;
 }
 
-export function alignWordTimingsToPcm(words: string[], samples: Float32Array, sampleRate = 24000): WordTiming[] {
+function alignSegment(words: string[], samples: Float32Array, sampleRate: number, language: SpeechLanguage): WordTiming[] {
   if (words.length === 0) return [];
-  const totalDur = Math.max(0.25, samples.length / sampleRate);
-  const baseTimings = buildWordTimings(words.join(' ')).timings;
+  const totalDur = Math.max(0.12, samples.length / sampleRate);
+  const baseTimings = buildWordTimings(words.join(' '), language).timings;
   const feat = extractAcousticFeatures(samples, sampleRate);
   if (feat.numFrames < 12 || feat.firstV >= feat.lastV) {
-    return baseTimings.map((t) => ({ ...t, startSec: t.startFrac * totalDur, endSec: t.endFrac * totalDur }));
+    return baseTimings.map((t) => {
+      const startSec = t.startFrac * totalDur;
+      const endSec = t.endFrac * totalDur;
+      return { ...t, startSec, endSec, voicedEndSec: endSec };
+    });
   }
 
   const clauses: Array<{ startWord: number; endWord: number; sentEnd: boolean; weight: number }> = [];
@@ -299,156 +381,417 @@ export function alignWordTimingsToPcm(words: string[], samples: Float32Array, sa
     const sentEnd = /[.!?]["')\]]*$/.test(words[i]);
     if (sentEnd || /[,;:—–]["')\]]*$/.test(words[i]) || i === words.length - 1) {
       let weight = 0;
-      for (let j = cs; j <= i; j++) weight += wordWeight(words[j]);
+      for (let j = cs; j <= i; j++) weight += wordWeight(words[j], false, language);
       clauses.push({ startWord: cs, endWord: i, sentEnd, weight });
       cs = i + 1;
     }
   }
 
-  // Optimal monotonic DP matching clause boundaries [0..K-1] to detected silence gaps
-  const K = clauses.length - 1;
-  const matched: Array<(typeof feat.gaps)[number] | null> = new Array(Math.max(0, K)).fill(null);
-  if (K > 0 && feat.gaps.length > 0) {
-    const totalCW = clauses.reduce((s, c) => s + c.weight, 0) || 1;
+  // Stage 1: Match ONLY sentence boundaries to the strongest pauses first so comma breaths never steal a sentence end!
+  const sentRanges = buildSentenceRanges(words);
+  const S = sentRanges.length - 1;
+  const sentMatched: Array<(typeof feat.gaps)[number] | null> = new Array(Math.max(0, S)).fill(null);
+
+  if (S > 0 && feat.gaps.length > 0) {
+    const sentWeights = sentRanges.map((r) => {
+      let w = 0;
+      for (let j = r.startWord; j <= r.endWord; j++) w += wordWeight(words[j], false, language);
+      return w;
+    });
+    const totalSW = sentWeights.reduce((a, b) => a + b, 0) || 1;
     const targets: number[] = [];
-    let accCW = 0;
-    for (let k = 0; k < K; k++) { accCW += clauses[k].weight; targets.push(accCW / totalCW); }
+    let accSW = 0;
+    for (let s = 0; s < S; s++) { accSW += sentWeights[s]; targets.push(accSW / totalSW); }
 
     const G = feat.gaps.length;
     const INF = 1e9;
-    const dp = Array.from({ length: K + 1 }, () => new Float64Array(G + 1).fill(INF));
-    const take = Array.from({ length: K + 1 }, () => new Uint8Array(G + 1)); // 1=match, 2=skipGap, 3=skipClause
+    const dp = Array.from({ length: S + 1 }, () => new Float64Array(G + 1).fill(INF));
+    const take = Array.from({ length: S + 1 }, () => new Uint8Array(G + 1)); // 1=match, 2=skipGap, 3=skipSent
     dp[0][0] = 0;
 
-    for (let k = 0; k <= K; k++) {
+    for (let s = 0; s <= S; s++) {
       for (let g = 0; g <= G; g++) {
-        const cur = dp[k][g];
+        const cur = dp[s][g];
         if (cur >= INF / 2) continue;
-        if (g < G && cur < dp[k][g + 1]) { dp[k][g + 1] = cur; take[k][g + 1] = 2; }
-        if (k < K) {
-          const skipPenalty = clauses[k].sentEnd ? 1.4 : 0.45;
-          if (cur + skipPenalty < dp[k + 1][g]) { dp[k + 1][g] = cur + skipPenalty; take[k + 1][g] = 3; }
-        }
-        if (k < K && g < G) {
+        if (g < G && cur < dp[s][g + 1]) { dp[s][g + 1] = cur; take[s][g + 1] = 2; }
+        if (s < S && cur + 2.2 < dp[s + 1][g]) { dp[s + 1][g] = cur + 2.2; take[s + 1][g] = 3; }
+        if (s < S && g < G) {
           const gap = feat.gaps[g];
-          const dev = Math.abs(gap.frac - targets[k]);
-          const durFit = clauses[k].sentEnd ? -Math.min(0.28, gap.dur * 0.008) : -Math.min(0.14, gap.dur * 0.005);
-          const matchCost = cur + dev * 3.8 + durFit;
-          if (dev <= 0.45 && matchCost < dp[k + 1][g + 1]) { dp[k + 1][g + 1] = matchCost; take[k + 1][g + 1] = 1; }
+          const dev = Math.abs(gap.frac - targets[s]);
+          // Sentence breaks strongly prefer longer silence pauses (>= 120ms = 24 frames)
+          const pauseBonus = -Math.min(0.95, (gap.dur / 45) * 0.65);
+          const matchCost = cur + dev * 4.6 + pauseBonus;
+          if (dev <= 0.42 && matchCost < dp[s + 1][g + 1]) {
+            dp[s + 1][g + 1] = matchCost;
+            take[s + 1][g + 1] = 1;
+          }
         }
       }
     }
-    let ck = K, cg = G;
-    while (ck > 0 || cg > 0) {
-      const act = take[ck][cg];
-      if (act === 1) { matched[ck - 1] = feat.gaps[cg - 1]; ck--; cg--; }
+    let cs = S, cg = G;
+    while (cs > 0 || cg > 0) {
+      const act = take[cs][cg];
+      if (act === 1) { sentMatched[cs - 1] = feat.gaps[cg - 1]; cs--; cg--; }
       else if (act === 2) cg--;
-      else ck--;
+      else cs--;
     }
   }
 
   const wordStarts = new Float64Array(words.length);
   const wordEnds = new Float64Array(words.length);
-  let gStartWord = 0;
-  let gStartFrame = feat.firstV;
+  const wordVoicedEnds = new Float64Array(words.length);
 
-  for (let c = 0; c < clauses.length; c++) {
-    const gap = c < K ? matched[c] : null;
-    if (!gap && c < clauses.length - 1) continue;
-    const endWord = clauses[c].endWord;
-    const voicedEnd = Math.max(gStartFrame + 1, gap ? gap.startFrame : feat.lastV + 1);
-    const holdUntil = Math.max(gStartFrame + 1, gap ? gap.endFrame : feat.numFrames);
+  // Stage 2: Align clauses & words strictly within each locked sentence span
+  let sStartWord = 0;
+  let sStartFrame = feat.firstV;
 
-    const bounds = alignClauseWordsByValleys(words, gStartWord, endWord, gStartFrame, voicedEnd, feat);
-    for (let wi = gStartWord; wi <= endWord; wi++) {
-      const bi = wi - gStartWord;
-      const startSec = bounds[bi] * feat.frameSec;
-      const endSec = Math.min(totalDur, (wi === endWord ? holdUntil : bounds[bi + 1]) * feat.frameSec);
-      wordStarts[wi] = startSec;
-      wordEnds[wi] = Math.max(startSec + 0.01, endSec);
+  for (let s = 0; s < sentRanges.length; s++) {
+    const gap = s < S ? sentMatched[s] : null;
+    if (!gap && s < sentRanges.length - 1) continue;
+
+    const sEndWord = sentRanges[s].endWord;
+    const sVoicedEnd = Math.max(sStartFrame + 1, gap ? gap.startFrame : feat.lastV + 1);
+    const sHoldUntil = Math.max(sStartFrame + 1, gap ? gap.endFrame : feat.numFrames);
+
+    // Collect local internal gaps strictly inside this sentence for clause refinement
+    const localGaps = feat.gaps.filter((g) => g.startFrame > sStartFrame + 6 && g.endFrame < sVoicedEnd - 6);
+    const subClauses: Array<{ startWord: number; endWord: number; weight: number }> = [];
+    for (let wi = sStartWord, cs = sStartWord; wi <= sEndWord; wi++) {
+      if (/[,;:—–]["')\]]*$/.test(words[wi]) || wi === sEndWord) {
+        let w = 0;
+        for (let j = cs; j <= wi; j++) w += wordWeight(words[j], false, language);
+        subClauses.push({ startWord: cs, endWord: wi, weight: w });
+        cs = wi + 1;
+      }
     }
-    if (gap) { gStartWord = endWord + 1; gStartFrame = gap.endFrame; }
+
+    const K = subClauses.length - 1;
+    const localMatched: Array<(typeof feat.gaps)[number] | null> = new Array(Math.max(0, K)).fill(null);
+    if (K > 0 && localGaps.length > 0) {
+      const spanV = Math.max(1, feat.cumV[sVoicedEnd] - feat.cumV[sStartFrame]);
+      const totalCW = subClauses.reduce((acc, c) => acc + c.weight, 0) || 1;
+      const targets: number[] = [];
+      let accCW = 0;
+      for (let k = 0; k < K; k++) { accCW += subClauses[k].weight; targets.push(accCW / totalCW); }
+
+      const G = localGaps.length;
+      const INF = 1e9;
+      const dp = Array.from({ length: K + 1 }, () => new Float64Array(G + 1).fill(INF));
+      const take = Array.from({ length: K + 1 }, () => new Uint8Array(G + 1));
+      dp[0][0] = 0;
+
+      for (let k = 0; k <= K; k++) {
+        for (let g = 0; g <= G; g++) {
+          const cur = dp[k][g];
+          if (cur >= INF / 2) continue;
+          if (g < G && cur < dp[k][g + 1]) { dp[k][g + 1] = cur; take[k][g + 1] = 2; }
+          if (k < K && cur + 0.55 < dp[k + 1][g]) { dp[k + 1][g] = cur + 0.55; take[k + 1][g] = 3; }
+          if (k < K && g < G) {
+            const lg = localGaps[g];
+            const localFrac = (feat.cumV[lg.startFrame] - feat.cumV[sStartFrame]) / spanV;
+            const dev = Math.abs(localFrac - targets[k]);
+            const matchCost = cur + dev * 3.4 - Math.min(0.18, lg.dur * 0.005);
+            if (dev <= 0.4 && matchCost < dp[k + 1][g + 1]) { dp[k + 1][g + 1] = matchCost; take[k + 1][g + 1] = 1; }
+          }
+        }
+      }
+      let ck = K, cg = G;
+      while (ck > 0 || cg > 0) {
+        const act = take[ck][cg];
+        if (act === 1) { localMatched[ck - 1] = localGaps[cg - 1]; ck--; cg--; }
+        else if (act === 2) cg--;
+        else ck--;
+      }
+    }
+
+    let cStartWord = sStartWord;
+    let cStartFrame = sStartFrame;
+    for (let c = 0; c < subClauses.length; c++) {
+      const lg = c < K ? localMatched[c] : null;
+      if (!lg && c < subClauses.length - 1) continue;
+      const endWord = subClauses[c].endWord;
+      const isLastInSent = endWord === sEndWord;
+      const voicedEnd = Math.max(cStartFrame + 1, lg ? lg.startFrame : sVoicedEnd);
+      const holdUntil = Math.max(cStartFrame + 1, lg ? lg.endFrame : (isLastInSent ? sHoldUntil : sVoicedEnd));
+
+      const bounds = alignClauseWordsByValleys(words, cStartWord, endWord, cStartFrame, voicedEnd, feat, language);
+      for (let wi = cStartWord; wi <= endWord; wi++) {
+        const bi = wi - cStartWord;
+        const startSec = bounds[bi] * feat.frameSec;
+        const voicedSec = Math.min(totalDur, bounds[bi + 1] * feat.frameSec);
+        const endSec = Math.min(totalDur, (wi === endWord ? holdUntil : bounds[bi + 1]) * feat.frameSec);
+        wordStarts[wi] = startSec;
+        wordVoicedEnds[wi] = Math.max(startSec + 0.01, voicedSec);
+        wordEnds[wi] = Math.max(wordVoicedEnds[wi], endSec);
+      }
+      if (lg) { cStartWord = endWord + 1; cStartFrame = lg.endFrame; }
+    }
+
+    if (gap) { sStartWord = sEndWord + 1; sStartFrame = gap.endFrame; }
   }
 
   return baseTimings.map((t, i) => ({
     ...t,
     startSec: wordStarts[i],
     endSec: wordEnds[i],
+    voicedEndSec: wordVoicedEnds[i],
     startFrac: wordStarts[i] / totalDur,
     endFrac: wordEnds[i] / totalDur,
   }));
 }
 
-/** Real-time progressive alignment during streaming: anchors completed sentence pauses & calibrates speaking rate live. */
-export function alignStreamingPrefixToPcm(
-  words: string[], samples: Float32Array, sampleRate = 24000, isComplete = false,
+function normalizeAnchors(anchors: SpeechAnchor[] | undefined, wordCount: number, sampleCount: number): SpeechAnchor[] {
+  if (!anchors?.length) return [];
+  return anchors
+    .filter((a) => a.wordIndex > 0 && a.wordIndex < wordCount && a.sampleOffset > 0 && a.sampleOffset < sampleCount)
+    .sort((a, b) => a.wordIndex - b.wordIndex)
+    .filter((a, idx, arr) => idx === 0 || (a.wordIndex > arr[idx - 1].wordIndex && a.sampleOffset > arr[idx - 1].sampleOffset));
+}
+
+export function alignWordTimingsToPcm(
+  words: string[],
+  samples: Float32Array,
+  sampleRate = 24000,
+  options?: AlignOptions,
 ): WordTiming[] {
-  if (isComplete || words.length === 0) return alignWordTimingsToPcm(words, samples, sampleRate);
-  const baseTimings = buildWordTimings(words.join(' ')).timings;
-  const feat = extractAcousticFeatures(samples, sampleRate);
-  const recDur = samples.length / sampleRate;
-  if (feat.numFrames < 20 || feat.firstV >= feat.lastV) return baseTimings;
+  if (words.length === 0) return [];
+  const language: SpeechLanguage = options?.language === 'ms' ? 'ms' : 'en';
+  const validAnchors = normalizeAnchors(options?.anchors, words.length, samples.length);
+  if (validAnchors.length === 0) return alignSegment(words, samples, sampleRate, language);
 
-  // Locate sentence-end prefixes that realistically fit inside recDur
-  const sentenceEnds: number[] = [];
-  for (let i = 0; i < words.length; i++) if (/[.!?]["')\]]*$/.test(words[i])) sentenceEnds.push(i);
-  const majorGaps = feat.gaps.filter((g) => g.dur >= 16); // >= 80ms pause
+  // Exact hard-anchored segment alignment: zero drift across server-stitched seams
+  const totalDur = Math.max(0.25, samples.length / sampleRate);
+  const baseTimings = buildWordTimings(words.join(' '), language).timings;
+  const out: WordTiming[] = new Array(words.length);
+  let wStart = 0;
+  let sStart = 0;
 
-  let anchorWord = -1, anchorGap: (typeof feat.gaps)[number] | null = null;
-  if (sentenceEnds.length > 0 && majorGaps.length > 0) {
-    for (let si = 0; si < sentenceEnds.length && si < majorGaps.length; si++) {
-      const ew = sentenceEnds[si];
-      let wSum = 0;
-      for (let j = 0; j <= ew; j++) wSum += wordWeight(words[j], true);
-      const expectedSec = wSum / WEIGHTS_PER_SEC;
-      const gapSec = majorGaps[si].startFrame * feat.frameSec;
-      if (gapSec >= expectedSec * 0.25 && gapSec <= expectedSec * 2.2) {
-        anchorWord = ew; anchorGap = majorGaps[si];
-      } else break;
+  for (let ai = 0; ai <= validAnchors.length; ai++) {
+    const isLast = ai === validAnchors.length;
+    const wEnd = isLast ? words.length : validAnchors[ai].wordIndex;
+    const sEnd = isLast ? samples.length : validAnchors[ai].sampleOffset;
+    const segOffsetSec = sStart / sampleRate;
+    const segAligned = alignSegment(words.slice(wStart, wEnd), samples.subarray(sStart, sEnd), sampleRate, language);
+    for (let j = 0; j < segAligned.length; j++) {
+      const wi = wStart + j;
+      const startSec = segOffsetSec + (segAligned[j].startSec ?? 0);
+      const endSec = segOffsetSec + (segAligned[j].endSec ?? 0.05);
+      const voicedEndSec = segOffsetSec + (segAligned[j].voicedEndSec ?? segAligned[j].endSec ?? 0.05);
+      out[wi] = {
+        ...baseTimings[wi],
+        startSec,
+        endSec,
+        voicedEndSec,
+        startFrac: startSec / totalDur,
+        endFrac: endSec / totalDur,
+      };
     }
+    wStart = wEnd;
+    sStart = sEnd;
   }
+  return out;
+}
 
-  // Calibrate speaker speed from anchored sentence or from unpaused partial duration
-  if (anchorWord >= 0 && anchorGap) {
-    const prefixEndSample = Math.min(samples.length, Math.round(anchorGap.endFrame * feat.frameSec * sampleRate));
-    const prefixTimings = alignWordTimingsToPcm(words.slice(0, anchorWord + 1), samples.subarray(0, prefixEndSample), sampleRate);
-    const anchorSec = prefixTimings[prefixTimings.length - 1]?.endSec ?? anchorGap.endFrame * feat.frameSec;
+/** Real-time progressive alignment during streaming: uses exact server seams when present, else pause anchoring. */
+export function alignStreamingPrefixToPcm(
+  words: string[],
+  samples: Float32Array,
+  sampleRate = 24000,
+  isComplete = false,
+  options?: AlignOptions,
+): WordTiming[] {
+  const language: SpeechLanguage = options?.language === 'ms' ? 'ms' : 'en';
+  if (isComplete || words.length === 0) return alignWordTimingsToPcm(words, samples, sampleRate, options);
+
+  const baseTimings = buildWordTimings(words.join(' '), language).timings;
+  const validAnchors = normalizeAnchors(options?.anchors, words.length, samples.length);
+  const baseRate = WEIGHTS_PER_SEC[language];
+
+  // If server emitted an exact seam between lead & rest, align lead with 0ms error & project rest rate live!
+  if (validAnchors.length > 0) {
+    const first = validAnchors[validAnchors.length - 1];
+    const leadAligned = alignWordTimingsToPcm(
+      words.slice(0, first.wordIndex),
+      samples.subarray(0, first.sampleOffset),
+      sampleRate,
+      { language, anchors: validAnchors.slice(0, -1) },
+    );
+    const tailSamples = samples.subarray(first.sampleOffset);
+    const seamSec = first.sampleOffset / sampleRate;
     let wPrefix = 0;
-    for (let j = 0; j <= anchorWord; j++) wPrefix += wordWeight(words[j], true);
-    const measuredRate = Math.max(1.4, Math.min(5.5, wPrefix / Math.max(0.25, anchorSec)));
-    let cursor = anchorSec;
+    for (let j = 0; j < first.wordIndex; j++) wPrefix += wordWeight(words[j], true, language);
+    const measuredRate = Math.max(1.5, Math.min(5.6, wPrefix / Math.max(0.25, seamSec)));
+
+    const tailFeat = extractAcousticFeatures(tailSamples, sampleRate);
+    const tailLeadSec = tailFeat.numFrames >= 12 && tailFeat.firstV < tailFeat.lastV ? tailFeat.firstV * tailFeat.frameSec : 0;
+    let cursor = seamSec + tailLeadSec;
+
     return baseTimings.map((t, i) => {
-      if (i <= anchorWord) return prefixTimings[i];
-      const dur = wordWeight(words[i], true) / measuredRate;
-      const out = { ...t, startSec: cursor, endSec: cursor + dur };
+      if (i < first.wordIndex) return leadAligned[i];
+      const dur = wordWeight(words[i], true, language) / measuredRate;
+      const voicedDur = wordWeight(words[i], false, language) / measuredRate;
+      const out = { ...t, startSec: cursor, endSec: cursor + dur, voicedEndSec: cursor + Math.min(dur, voicedDur) };
       cursor += dur;
       return out;
     });
   }
 
-  // Before first sentence pause arrives, anchor leading silence onset so word 0 starts cleanly on voice onset
+  const feat = extractAcousticFeatures(samples, sampleRate);
+  if (feat.numFrames < 20 || feat.firstV >= feat.lastV) return baseTimings;
+
+  const sentenceEnds: number[] = [];
+  for (let i = 0; i < words.length; i++) if (/[.!?]["')\]]*$/.test(words[i])) sentenceEnds.push(i);
+  const majorGaps = feat.gaps.filter((g) => g.dur >= 18); // >= 90ms real pause
+
+  // Choose the best real sentence gap matching BOTH expected speech duration AND pause length (beats comma breaths!)
+  let anchorWord = -1, anchorGap: (typeof feat.gaps)[number] | null = null;
+  if (sentenceEnds.length > 0 && majorGaps.length > 0) {
+    let bestScore = Infinity;
+    let lastExpectedSec = 0;
+    let lastGapIdx = -1;
+    for (let si = 0; si < sentenceEnds.length; si++) {
+      const ew = sentenceEnds[si];
+      let wSum = 0;
+      for (let j = 0; j <= ew; j++) wSum += wordWeight(words[j], false, language);
+      const expectedSec = wSum / baseRate;
+      const minExpected = Math.max(lastExpectedSec + 0.22, expectedSec * 0.25);
+      const maxExpected = expectedSec * 2.2;
+
+      let chosenGap: (typeof feat.gaps)[number] | null = null;
+      let chosenIdx = -1;
+      let chosenCost = Infinity;
+
+      for (let gi = lastGapIdx + 1; gi < majorGaps.length; gi++) {
+        const g = majorGaps[gi];
+        const gapSec = g.startFrame * feat.frameSec;
+        if (gapSec < minExpected || gapSec > maxExpected) continue;
+        const relErr = Math.abs(gapSec - expectedSec) / Math.max(0.4, expectedSec);
+        // Strongly reward longer sentence pauses (>= 160ms = 32 frames) over short comma breaths
+        const durBonus = -Math.min(0.85, (g.dur / 38) * 0.72);
+        const cost = relErr + durBonus;
+        if (cost < chosenCost) { chosenCost = cost; chosenGap = g; chosenIdx = gi; }
+      }
+
+      if (chosenGap && chosenIdx >= 0) {
+        anchorWord = ew;
+        anchorGap = chosenGap;
+        lastExpectedSec = chosenGap.endFrame * feat.frameSec;
+        lastGapIdx = chosenIdx;
+        bestScore = chosenCost;
+      } else if (bestScore < Infinity) {
+        break;
+      }
+    }
+  }
+
+  if (anchorWord >= 0 && anchorGap) {
+    const prefixEndSample = Math.min(samples.length, Math.round(anchorGap.endFrame * feat.frameSec * sampleRate));
+    const prefixTimings = alignSegment(words.slice(0, anchorWord + 1), samples.subarray(0, prefixEndSample), sampleRate, language);
+    const anchorSec = prefixTimings[prefixTimings.length - 1]?.endSec ?? anchorGap.endFrame * feat.frameSec;
+    let wPrefix = 0;
+    for (let j = 0; j <= anchorWord; j++) wPrefix += wordWeight(words[j], true, language);
+    const measuredRate = Math.max(1.4, Math.min(5.5, wPrefix / Math.max(0.25, anchorSec)));
+    let cursor = anchorSec;
+    return baseTimings.map((t, i) => {
+      if (i <= anchorWord) return prefixTimings[i];
+      const dur = wordWeight(words[i], true, language) / measuredRate;
+      const voicedDur = wordWeight(words[i], false, language) / measuredRate;
+      const out = { ...t, startSec: cursor, endSec: cursor + dur, voicedEndSec: cursor + Math.min(dur, voicedDur) };
+      cursor += dur;
+      return out;
+    });
+  }
+
   const leadSec = feat.firstV * feat.frameSec;
   return baseTimings.map((t) => ({
     ...t,
     startSec: leadSec + (t.startSec ?? 0),
     endSec: leadSec + (t.endSec ?? 0.1),
+    voicedEndSec: leadSec + (t.voicedEndSec ?? t.endSec ?? 0.1),
   }));
 }
 
-export function findWordIndexByTime(timings: WordTiming[], elapsedSec: number): number {
-  if (timings.length === 0) return -1;
+export function findWordStateByTime(timings: WordTiming[], elapsedSec: number): WordPlaybackState {
+  if (timings.length === 0) return { index: -1, progress: 0, inPause: false };
   const t = Math.max(0, elapsedSec);
-  if (t < (timings[0].startSec ?? 0)) return 0;
+  if (t < (timings[0].startSec ?? 0)) return { index: 0, progress: 0, inPause: false };
   let lo = 0, hi = timings.length - 1;
   while (lo <= hi) {
     const mid = (lo + hi) >> 1;
-    const s = timings[mid].startSec ?? 0;
-    const e = timings[mid].endSec ?? s + 0.1;
+    const item = timings[mid];
+    const s = item.startSec ?? 0;
+    const e = item.endSec ?? s + 0.1;
     if (t < s) hi = mid - 1;
     else if (t >= e) lo = mid + 1;
-    else return timings[mid].index;
+    else {
+      const ve = Math.max(s + 0.01, Math.min(e, item.voicedEndSec ?? e));
+      const inPause = t > ve;
+      const progress = inPause ? 1 : Math.max(0, Math.min(1, (t - s) / (ve - s)));
+      return { index: item.index, progress, inPause };
+    }
   }
-  return timings.length - 1;
+  return { index: timings.length - 1, progress: 1, inPause: true };
+}
+
+export interface SentenceRange {
+  sentenceIndex: number;
+  startWord: number;
+  endWord: number;
+}
+
+export interface SentencePlaybackState {
+  sentenceIndex: number;
+  startWord: number;
+  endWord: number;
+  progress: number;
+  inPause: boolean;
+}
+
+export function buildSentenceRanges(words: string[]): SentenceRange[] {
+  if (words.length === 0) return [];
+  const ranges: SentenceRange[] = [];
+  let start = 0;
+  for (let i = 0; i < words.length; i++) {
+    const isEnd = /[.!?]["')\]]*$/.test(words[i]) || i === words.length - 1;
+    if (isEnd) {
+      ranges.push({ sentenceIndex: ranges.length, startWord: start, endWord: i });
+      start = i + 1;
+    }
+  }
+  return ranges;
+}
+
+export function findSentenceStateByTime(
+  timings: WordTiming[],
+  ranges: SentenceRange[],
+  elapsedSec: number,
+  anticipationSec = 0.025,
+): SentencePlaybackState {
+  if (timings.length === 0 || ranges.length === 0) {
+    return { sentenceIndex: -1, startWord: -1, endWord: -1, progress: 0, inPause: false };
+  }
+  const t = Math.max(0, elapsedSec + Math.max(0, anticipationSec));
+  const firstStart = timings[ranges[0].startWord]?.startSec ?? 0;
+  if (t < firstStart) {
+    return { ...ranges[0], progress: 0, inPause: false };
+  }
+  for (let i = 0; i < ranges.length; i++) {
+    const r = ranges[i];
+    const s = timings[r.startWord]?.startSec ?? 0;
+    const e = timings[r.endWord]?.endSec ?? s + 0.1;
+    if (t < e || i === ranges.length - 1) {
+      const ve = Math.max(s + 0.01, Math.min(e, timings[r.endWord]?.voicedEndSec ?? e));
+      const inPause = t > ve;
+      const progress = inPause ? 1 : Math.max(0, Math.min(1, (t - s) / (ve - s)));
+      return { ...r, progress, inPause };
+    }
+  }
+  const last = ranges[ranges.length - 1];
+  return { ...last, progress: 1, inPause: true };
+}
+
+export function findWordIndexByTime(timings: WordTiming[], elapsedSec: number): number {
+  return findWordStateByTime(timings, elapsedSec).index;
 }
 
 export function findWordIndexByProgress(timings: WordTiming[], progress: number): number {

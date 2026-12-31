@@ -15,7 +15,6 @@ interface ChatPanelProps {
   speakingMessageId: string | null;
   isLoadingVoice: boolean;
   speechLevel: number;
-  activeWordIndex: number;
   busurActive: boolean;
   awaitingAutoplayUnlock?: boolean;
   voiceUnavailable?: boolean;
@@ -29,7 +28,7 @@ interface ChatPanelProps {
 
 export function ChatPanel({
   messages, userName, language, timeGreeting, isSending, voiceEnabled, speakingMessageId, isLoadingVoice,
-  speechLevel, activeWordIndex, busurActive, awaitingAutoplayUnlock = false, voiceUnavailable = false,
+  speechLevel, busurActive, awaitingAutoplayUnlock = false, voiceUnavailable = false,
   onChangeLanguage, onToggleVoice, onSpeakMessage, onStopVoice, onPlayBusurHum, onSendMessage,
 }: ChatPanelProps) {
   const [inputValue, setInputValue] = useState('');
@@ -64,7 +63,7 @@ export function ChatPanel({
     : isLoadingVoice
       ? (isMs ? 'Menyediakan suara King KangKang...' : 'Preparing King’s voice...')
       : speakingMessageId
-        ? (isMs ? 'Sedang bertutur — seiring kata demi kata' : 'Speaking aloud — synced word-by-word')
+        ? (isMs ? 'Sedang bertutur...' : 'Speaking aloud...')
         : isSending
           ? (isMs ? 'Meneliti catatan bengkel Kedah...' : 'Consulting the Kedah workshop notes...')
           : awaitingAutoplayUnlock && voiceEnabled
@@ -182,7 +181,7 @@ export function ChatPanel({
                 <KingKangKangAvatar isSpeaking={isActiveSpeech} speechLevel={isActiveSpeech ? speechLevel : 0} />
               </div>
               <div className="max-w-[89%] space-y-2 rounded-2xl rounded-tl-sm border border-[#E7E0D3] bg-[#FAF7F0] px-3.5 py-3 sm:max-w-[86%] sm:px-4 sm:py-3.5">
-                <FormattedProse text={msg.text} activeWordIndex={isActiveSpeech ? activeWordIndex : null} />
+                <FormattedProse text={msg.text} />
                 {corrections.length > 0 && (
                   <p className="text-xs text-[#78716C]">
                     {isMs ? 'Ditafsirkan:' : 'Interpreted:'} {corrections.map((c) => `"${c.original}" ${isMs ? 'sebagai' : 'as'} "${c.corrected}"`).join(', ')}

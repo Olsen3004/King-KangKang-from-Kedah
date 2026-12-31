@@ -49,7 +49,6 @@ export default function App() {
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
   const [isLoadingVoice, setIsLoadingVoice] = useState(false);
   const [speechLevel, setSpeechLevel] = useState(0);
-  const [activeWordIndex, setActiveWordIndex] = useState(-1);
   const [busurActive, setBusurActive] = useState(false);
   const [awaitingAutoplayUnlock, setAwaitingAutoplayUnlock] = useState(false);
   const [voiceUnavailable, setVoiceUnavailable] = useState(false);
@@ -64,7 +63,7 @@ export default function App() {
   const resetVoiceUi = useCallback((id?: string) => {
     setIsLoadingVoice(false);
     setSpeakingMessageId((curr) => (id && curr !== id ? curr : null));
-    setSpeechLevel(0); setActiveWordIndex(-1);
+    setSpeechLevel(0);
   }, []);
 
   const handleStopVoice = useCallback(() => {
@@ -75,13 +74,12 @@ export default function App() {
     setVoiceUnavailable(false);
     if (!options?.autoplay) {
       clearAutoplay(); kingVoiceAudio.unlock();
-      setSpeakingMessageId(msg.id); setIsLoadingVoice(true); setSpeechLevel(0); setActiveWordIndex(-1);
+      setSpeakingMessageId(msg.id); setIsLoadingVoice(true); setSpeechLevel(0);
     }
     void kingVoiceAudio.speak(msg.text, {
-      onLoading: () => { setSpeakingMessageId(msg.id); setIsLoadingVoice(true); setActiveWordIndex(-1); },
+      onLoading: () => { setSpeakingMessageId(msg.id); setIsLoadingVoice(true); },
       onStart: () => { clearAutoplay(); setVoiceUnavailable(false); setIsLoadingVoice(false); setSpeakingMessageId(msg.id); setSpeechLevel(0.25); },
       onLevel: setSpeechLevel,
-      onWordIndex: setActiveWordIndex,
       onAutoplayBlocked: () => { resetVoiceUi(msg.id); pendingAutoplayRef.current = msg; setAwaitingAutoplayUnlock(true); },
       onUnavailable: () => { resetVoiceUi(msg.id); setVoiceUnavailable(true); },
       onEnd: () => resetVoiceUi(msg.id),
@@ -228,7 +226,7 @@ export default function App() {
             <ChatPanel
               messages={messages} userName={userName} language={chatLanguage} timeGreeting={getTimeGreeting(new Date(), chatLanguage)}
               isSending={false} voiceEnabled={voiceEnabled} speakingMessageId={speakingMessageId} isLoadingVoice={isLoadingVoice}
-              speechLevel={speechLevel} activeWordIndex={activeWordIndex} busurActive={busurActive}
+              speechLevel={speechLevel} busurActive={busurActive}
               awaitingAutoplayUnlock={awaitingAutoplayUnlock} voiceUnavailable={voiceUnavailable}
               onChangeLanguage={handleChangeLanguage} onToggleVoice={handleToggleVoice}
               onSpeakMessage={handleSpeakMessage} onStopVoice={handleStopVoice}

@@ -3,11 +3,15 @@ import assert from 'node:assert/strict';
 import {
   alignStreamingPrefixToPcm,
   alignWordTimingsToPcm,
+  buildSentenceRanges,
   buildWordTimings,
+  countWordSyllables,
   extractSpeakableWords,
+  findSentenceStateByTime,
   findWordIndexByCharIndex,
   findWordIndexByProgress,
   findWordIndexByTime,
+  findWordStateByTime,
   sliceWordsForSpeech,
 } from './speechSync';
 
@@ -121,5 +125,140 @@ test('sliceWordsForSpeech slices cleanly on sentence boundary so word count equa
   assert.equal(sliced.words.length, sliced.timings.length);
   assert.equal(sliced.words.length, 5);
 });
+
+test('countWordSyllables models Bahasa Melayu and Malay domain words accurately', () => {
+  assert.equal(countWordSyllables('kangkang', 'ms'), 2);
+  assert.equal(countWordSyllables('tradisional', 'ms'), 5); // tra-di-si-o-nal
+  assert.equal(countWordSyllables('layang-layang', 'ms'), 4);
+  assert.equal(countWordSyllables('busur', 'en'), 2);
+  assert.equal(countWordSyllables('teraju', 'en'), 3);
+  assert.equal(countWordSyllables('sobek', 'en'), 2);
+});
+
+test('alignWordTimingsToPcm hard-anchors exact server seams with 0ms cross-segment error', () => {
+  const sr = 24000;
+  // Lead ("Hello friend") takes 1.6s continuously with NO silence pause before Rest ("Welcome back to Kedah") taking 0.8s
+  const seamSample = Math.floor(sr * 1.6);
+  const samples = new Float32Array(Math.floor(sr * 2.4));
+  for (let i = 0; i < samples.length; i++) samples[i] = 0.25 * Math.sin(i * 0.11);
+
+  const words = extractSpeakableWords('Hello friend Welcome back to Kedah');
+  const aligned = alignWordTimingsToPcm(words, samples, sr, {
+    language: 'en',
+    anchors: [{ wordIndex: 2, sampleOffset: seamSample }],
+  });
+
+  // Word 1 ends right at 1.60s and Word 2 starts right at 1.60s!
+  assert.ok(Math.abs((aligned[2].startSec ?? 0) - 1.6) < 0.03);
+  assert.equal(findWordIndexByTime(aligned, 1.56), 1);
+  assert.equal(findWordIndexByTime(aligned, 1.62), 2);
+});
+
+test('alignStreamingPrefixToPcm anchors exact server seam and projects tail rate cleanly', () => {
+  const sr = 24000;
+  const seamSample = Math.floor(sr * 1.1);
+  const samples = new Float32Array(Math.floor(sr * 1.4));
+  for (let i = 0; i < samples.length; i++) samples[i] = 0.24 * Math.sin(i * 0.1);
+
+  const words = extractSpeakableWords('Selamat pagi! Wau Kangkang terkenal di Kedah.');
+  const partial = alignStreamingPrefixToPcm(words, samples, sr, false, {
+    language: 'ms',
+    anchors: [{ wordIndex: 2, sampleOffset: seamSample }],
+  });
+
+  assert.equal(findWordIndexByTime(partial, 1.05), 1);
+  assert.equal(findWordIndexByTime(partial, 1.13), 2);
+});
+
+test('findWordStateByTime reports smooth 0..1 progress across voiced span and holds cleanly during pauses', () => {
+  const sr = 24000;
+  const samples = new Float32Array(Math.floor(sr * 2.0));
+  for (let i = 0; i < Math.floor(sr * 0.6); i++) samples[i] = 0.26 * Math.sin(i * 0.11);
+  for (let i = Math.floor(sr * 1.2); i < samples.length; i++) samples[i] = 0.26 * Math.sin(i * 0.11);
+
+  const words = extractSpeakableWords('Kedah! Wau Kangkang.');
+  const aligned = alignWordTimingsToPcm(words, samples, sr, { language: 'en' });
+
+  const midFirst = findWordStateByTime(aligned, 0.3);
+  assert.equal(midFirst.index, 0);
+  assert.ok(midFirst.progress > 0.2 && midFirst.progress < 0.85);
+  assert.equal(midFirst.inPause, false);
+
+  const duringPause = findWordStateByTime(aligned, 0.9);
+  assert.equal(duringPause.index, 0);
+  assert.equal(duringPause.progress, 1);
+  assert.equal(duringPause.inPause, true);
+});
+
+test('buildSentenceRanges and findSentenceStateByTime highlight entire sentences cleanly across pauses', () => {
+  const sr = 24000;
+  // Sentence 0: 0.0-0.8s, pause 0.8-1.3s, Sentence 1: 1.3-2.5s
+  const samples = new Float32Array(Math.floor(sr * 2.5));
+  for (let i = 0; i < Math.floor(sr * 0.8); i++) samples[i] = 0.25 * Math.sin(i * 0.11);
+  for (let i = Math.floor(sr * 1.3); i < samples.length; i++) samples[i] = 0.25 * Math.sin(i * 0.11);
+
+  const words = extractSpeakableWords('Good morning! Welcome to **Kedah** workshop.');
+  const ranges = buildSentenceRanges(words);
+  assert.deepEqual(ranges, [
+    { sentenceIndex: 0, startWord: 0, endWord: 1 },
+    { sentenceIndex: 1, startWord: 2, endWord: 5 },
+  ]);
+
+  const aligned = alignWordTimingsToPcm(words, samples, sr, { language: 'en' });
+  assert.equal(findSentenceStateByTime(aligned, ranges, 0.35).sentenceIndex, 0);
+  // Holds cleanly on sentence 0 during the inter-sentence pause
+  const pauseState = findSentenceStateByTime(aligned, ranges, 1.05);
+  assert.equal(pauseState.sentenceIndex, 0);
+  assert.equal(pauseState.inPause, true);
+  // Advances straight to sentence 1 as soon as voice resumes
+  assert.equal(findSentenceStateByTime(aligned, ranges, 1.35).sentenceIndex, 1);
+});
+
+test('hierarchical sentence-first DP prevents comma breaths from stealing real sentence boundaries', () => {
+  const sr = 24000;
+  // Sentence 0 ("In Kedah, the kite sings."):
+  //   0.00-0.55s voiced ("In Kedah,"), 0.55-0.67s 120ms comma breath, 0.67-1.50s voiced ("the kite sings."),
+  //   1.50-1.86s 360ms REAL sentence pause, 1.86-2.80s Sentence 1 ("Welcome friend.")
+  const samples = new Float32Array(Math.floor(sr * 2.8));
+  const fill = (a: number, b: number) => {
+    for (let i = Math.floor(sr * a); i < Math.floor(sr * b); i++) samples[i] = 0.25 * Math.sin(i * 0.11);
+  };
+  fill(0.0, 0.55);
+  fill(0.67, 1.50);
+  fill(1.86, 2.80);
+
+  const words = extractSpeakableWords('In Kedah, the kite sings. Welcome friend.');
+  const ranges = buildSentenceRanges(words);
+  const aligned = alignWordTimingsToPcm(words, samples, sr, { language: 'en' });
+
+  // At 0.90s (well after the 120ms comma breath), MUST still be inside Sentence 0!
+  assert.equal(findSentenceStateByTime(aligned, ranges, 0.90, 0).sentenceIndex, 0);
+  // During the 360ms real sentence pause (1.68s), holds on Sentence 0
+  assert.equal(findSentenceStateByTime(aligned, ranges, 1.68, 0).sentenceIndex, 0);
+  // Immediately after 1.86s, switches smoothly to Sentence 1
+  assert.equal(findSentenceStateByTime(aligned, ranges, 1.90, 0).sentenceIndex, 1);
+});
+
+test('streaming alignment ignores early comma breath and locks onto the real end-of-sentence pause', () => {
+  const sr = 24000;
+  // Sentence 0 ("Across northern plains, bamboo bows hum loudly.") ~ expected ~2.4s
+  // 0.00-0.90s voiced, 0.90-1.01s 110ms comma breath, 1.01-2.20s voiced, 2.20-2.52s 320ms sentence pause, 2.52-2.90s tail
+  const samples = new Float32Array(Math.floor(sr * 2.9));
+  const fill = (a: number, b: number) => {
+    for (let i = Math.floor(sr * a); i < Math.floor(sr * b); i++) samples[i] = 0.25 * Math.sin(i * 0.11);
+  };
+  fill(0.0, 0.90);
+  fill(1.01, 2.20);
+  fill(2.52, 2.90);
+
+  const words = extractSpeakableWords('Across northern plains, bamboo bows hum loudly. Step inside the atelier.');
+  const ranges = buildSentenceRanges(words);
+  const partial = alignStreamingPrefixToPcm(words, samples, sr, false, { language: 'en' });
+
+  assert.equal(findSentenceStateByTime(partial, ranges, 1.35, 0).sentenceIndex, 0);
+  assert.equal(findSentenceStateByTime(partial, ranges, 2.38, 0).sentenceIndex, 0);
+  assert.equal(findSentenceStateByTime(partial, ranges, 2.56, 0).sentenceIndex, 1);
+});
+
 
 
